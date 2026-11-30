@@ -1,7 +1,7 @@
 ---
 name: trade-api
 description: "Use this skill for any work with Finam / Финам broker and Trade API: questions about the API, developing algorithmic trading strategies and scripts, and interacting with the broker programmatically. Trigger on: Finam/Финам mentions, api.finam.ru URLs, ticker@mic symbol format, finam-sdk. Also trigger for Russian-market trading workflows even without explicit Finam mention — portfolio analysis, scanning Moscow Exchange stocks (MISX/RTSX), volatility/momentum/arbitrage strategies, order placement and cancellation, real-time quotes via gRPC or WebSocket, OHLCV candles, backtesting on Russian equities, risk management for algo trading."
-metadata: {"openclaw": {"emoji": "📈", "homepage": "https://api.finam.ru/", "requires": {"bins": ["curl", "jq", "python3"]}, "primaryEnv": "TRADE_API_SECRET"}}
+metadata: '{"openclaw": {"emoji": "📈", "homepage": "https://api.finam.ru/", "requires": {"bins": ["curl", "jq", "python3"]}, "primaryEnv": "TRADE_API_SECRET"}}'
 ---
 
 # Finam Trade API Skill
@@ -203,7 +203,7 @@ Fetch current index components — IMOEX for RU market, NDX for US market:
 python3 scripts/top_stocks.py ru
 python3 scripts/top_stocks.py us
 
-# First N entries
+# First N constituents in API order
 python3 scripts/top_stocks.py ru --n 10
 
 # JSON output (for piping to other tools)
@@ -221,7 +221,9 @@ curl -sL "https://api.finam.ru/v1/accounts/$ACCOUNT_ID" \
   --header "Authorization: $TOKEN" | jq
 ```
 
-For live portfolio changes in a bot, subscribe with gRPC `AccountsService.SubscribeAccount` instead of polling — see [Own orders, trades and portfolio streams](#own-orders-trades-and-portfolio-streams).
+For live portfolio changes in a bot, subscribe with gRPC `AccountsService.SubscribeAccount` instead of polling — see [Own orders, trades and portfolio streams](references/sdk.md#own-orders-trades-and-portfolio-streams).
+
+Position prices have separate currency fields, `current_price_currency` and `average_price_currency`, populated for MOEX general accounts. Preserve them when displaying or comparing prices.
 
 ### Account Trades and Transactions
 
@@ -235,6 +237,8 @@ curl -sLG "https://api.finam.ru/v1/accounts/$ACCOUNT_ID/trades" --header "Author
 ```
 
 `/transactions` takes the same parameters and returns non-trading operations (coupons, dividends, fees, transfers).
+
+Historical account trades can include `commission.value` and `commission.currency`. Streamed fills can omit the fee and price currency. Reconcile with trade history before reporting net P&L. For transactions, `change` is in RUB and `change_original` is in the instrument currency. Use `symbols` for all affected instruments, falling back to `symbol` for older records.
 
 ## Market Data
 
@@ -312,112 +316,7 @@ curl -sL "https://api.finam.ru/v1/instruments/$SYMBOL/bars?timeframe=$TIMEFRAME&
 
 ## News
 
-`NewsService` (since API 2.24.0) delivers Finam news tagged with instruments: history for a period, a single item, the list of sources, and a live subscription. Filter by `symbols` (`ticker@mic`) and/or `sources`; an empty filter means the whole feed. Requires a token.
-
-| Method | REST | gRPC |
-| --- | --- | --- |
-| `GetNewsSources` — available sources | `GET /v1/news/sources` | `NewsService/GetNewsSources` |
-| `GetNewsHistory` — news for a time range, paginated | `GET /v1/news/history` | `NewsService/GetNewsHistory` |
-| `GetNews` — latest state of one item by `id` + `source` | `GET /v1/news/{news_id}?source=...` | `NewsService/GetNews` |
-| `SubscribeNews` — live stream with optional backfill | — | `NewsService/SubscribeNews` (server stream) |
-
-Use REST for one-off lookups and gRPC (`finam-sdk >= 2.24.0`) for the live stream and long-running bots.
-
-### REST
-
-After the auth prefix:
-
-```shell
-# sources: finam, depositary, broker, announcement, company, events, ...
-curl -sL "https://api.finam.ru/v1/news/sources" --header "Authorization: $TOKEN" | jq -r '.sources[] | "\(.id)\t\(.name)"'
-
-# news on SBER for the last 24h (repeat filter.symbols / filter.sources for several values)
-curl -sLG "https://api.finam.ru/v1/news/history" --header "Authorization: $TOKEN" \
-  --data-urlencode "filter.symbols=SBER@MISX" \
-  --data-urlencode "time_range.from=$(python3 -c 'import datetime as d; print((d.datetime.now(d.timezone.utc)-d.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ"))')" \
-  --data-urlencode "time_range.to=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-  --data-urlencode "page_size=20" \
-  | tr '\000-\037' ' ' | jq -r '.items[] | select(.deleted | not) | "* [\(.published_at)] [\(.source)#\(.id)] \(.title)\n  \(.symbols | join(", "))\n  \(.url)"'
-
-# one item with full text — `source` is required in practice, despite the docs
-curl -sL "https://api.finam.ru/v1/news/413142?source=finam" --header "Authorization: $TOKEN" \
-  | tr '\000-\037' ' ' | jq -r '.item | .title, (.text | gsub("<[^>]+>"; ""))'
-```
-
-- `time_range.from` and `time_range.to` are both required (`400: time_range.from and time_range.to required`).
-- Pagination: if `next_cursor` is non-empty, repeat the same request with `--data-urlencode "cursor=<next_cursor>"`.
-- In REST JSON `id` and `version` are strings (int64); pass `id` back as-is in the `GetNews` path.
-- News responses are not valid JSON: titles and text contain unescaped control characters, so plain `jq` fails with `control characters ... must be escaped`. Pipe through `tr '\000-\037' ' '` as above; in Python use `json.loads(body, strict=False)`. gRPC is unaffected.
-
-### Python SDK
-
-`finam-sdk` 2.24.0 ships the generated NewsService stubs but `FinamClient` has no `news` attribute yet — build the stub on the client's authenticated channel:
-
-```python
-import os
-from datetime import datetime, timedelta, timezone
-from google.protobuf.timestamp_pb2 import Timestamp
-from finam_trade_api import FinamClient
-from finam_trade_api.proto.grpc.tradeapi.v1.news import news_service_pb2 as news_pb
-from finam_trade_api.proto.grpc.tradeapi.v1.news.news_service_pb2_grpc import NewsServiceStub
-
-def ts(dt: datetime) -> Timestamp:
-    t = Timestamp(); t.FromDatetime(dt); return t
-
-with FinamClient(secret=os.environ["TRADE_API_SECRET"]) as client:
-    news = getattr(client, "news", None) or NewsServiceStub(client._channel)
-    now = datetime.now(timezone.utc)
-    # `from` is a Python keyword — pass it via ** / getattr
-    time_range = news_pb.NewsTimeRange(**{"from": ts(now - timedelta(days=1)), "to": ts(now)})
-    flt = news_pb.NewsFilter(symbols=["SBER@MISX"])  # sources=["finam"] to narrow further
-    cursor = ""
-    while True:
-        page = news.GetNewsHistory(news_pb.GetNewsHistoryRequest(
-            filter=flt, time_range=time_range, page_size=100, cursor=cursor))
-        for item in page.items:
-            print(item.published_at.ToJsonString(), item.source, item.id, item.title, list(item.symbols))
-        cursor = page.next_cursor
-        if not cursor or not page.items:
-            break
-
-    one = news.GetNews(news_pb.GetNewsRequest(news_id=413142, source="finam")).item
-```
-
-Live stream with backfill (async: same stub from `finam_trade_api.proto...news_service_pb2_grpc` on `AsyncFinamClient._channel`, iterate with `async for`):
-
-```python
-req = news_pb.SubscribeNewsRequest(filter=news_pb.NewsFilter(symbols=["SBER@MISX"]))
-getattr(req, "from").CopyFrom(ts(datetime.now(timezone.utc) - timedelta(hours=3)))  # optional, ≤ 24h back
-for batch in news.SubscribeNews(req):
-    for item in batch.items:   # empty batch = heartbeat, not end of stream
-        handle(item)
-```
-
-### Sources
-
-`GetNewsSources` lists more sources than actually publish. The ones with content:
-
-| `id` | Content | Tagged with `symbols` |
-| --- | --- | --- |
-| `finam` | Main feed: market news, CBR rates and FX, board dividend recommendations, OFZ coupons, bond news (`bonds.finam.ru`) | Mostly yes |
-| `depositary` | Corporate actions from the depository (NRD): coupon payments, dividends, partial/early bond redemptions, shareholder meetings, buyback offers. Title format `<Issuer> - <action>`; arrives in large overnight batches | No |
-| `events` | Analytics and reviews: commodities, Ministry of Finance auctions, IPOs, live broadcasts; partly overlaps with `finam` | No; `url` is relative — prefix `https://www.finam.ru` |
-
-History goes back to mid-2015, with different sources over time: until 2024 mostly `interfax` and `vesti` (both absent from `GetNewsSources`) plus `finam`; from 2025 `depositary`, `finam` and `events`.
-
-`announcement` carries rare broker service notices (e.g. scheduled maintenance); `broker` and `company` are currently empty.
-
-**A `filter.symbols` query effectively searches only `finam`**, because `depositary` and `events` items carry no symbols. For a full picture of an instrument (e.g. "what's new on SBER, any dividends or coupons?") also query `filter.sources=depositary` without a symbol filter and match the issuer name in the title (`Сбербанк`, not `SBER`).
-
-### Semantics to respect
-
-- **Time range** — `time_range` is required for history; `from` inclusive, `to` exclusive (RFC 3339). Order: newest `published_at` first. `page_size` 1..100 (0 → 50). Next page: repeat the same filter and range with `cursor = next_cursor`; empty `next_cursor` means the end.
-- **Versions** — an item is identified by (`source`, `id`); `version` grows on every edit. Deduplicate by (`id`, `version`) and keep the highest version. A change of `symbols` alone doesn't bump the version.
-- **Deletions** — `deleted: true` means retracted or hidden by moderation: don't show its title/text and invalidate anything derived from it (signals, summaries). A hidden item can come back later with the same `id`, `deleted: false` and a higher `version`.
-- **Subscription** — the filter is fixed for the life of the RPC. `from` replays news published since then (max 24h back) and then continues live — on reconnect, pass the time of the last received item to catch up on what was missed. Errors end the stream with a gRPC status; streams also close daily (see [Reconnection loop](#reconnection-loop-for-long-running-bots)).
-- **Text** — the docs promise plain UTF-8, but `finam` items currently come with HTML tags (`<p>…`): strip tags before showing or feeding text to analysis. `language` is often empty; `url` links to the original publication.
-- `symbols` lists every related instrument, so news about the market index may also tag SBER, GAZP, etc. — the symbol filter matches on any of them.
-- Quota: 200 requests/min per method, like the rest of the API.
+For news history, source filters, live subscriptions, and handling edits or withdrawals, read the [news reference](references/news.md).
 
 ## Order Management
 
@@ -437,6 +336,8 @@ History goes back to mid-2015, with different sources over time: until 2024 most
    ```
 
    The same response gives `is_tradable` and `price_type` (`ANY` allows a negative `limit_price`, `POSITIVE` does not).
+
+3. **Price tick** — read `GetAsset`. For a fixed tick, use `min_step / 10**decimals`. When `min_step == 0` and `price_step` is present, compare the order price with `threshold_price`: use `step` below the threshold and `step_from_threshold` at or above it. Compare decimal values exactly.
 
 ### Place Order
 
@@ -466,7 +367,7 @@ curl -sL "https://api.finam.ru/v1/accounts/$ACCOUNT_ID/orders" \
 - `side` - `SIDE_BUY` or `SIDE_SELL`
 - `type` - `ORDER_TYPE_MARKET` or `ORDER_TYPE_LIMIT`
 - `limit_price` - Only for `ORDER_TYPE_LIMIT` (omit for market orders)
-- `client_order_id` - Optional, max 20 characters; generated by the server if omitted. If placing failed (network error, timeout), retry with the **same** `client_order_id` — that's how a bot avoids a duplicate order.
+- `client_order_id` - Optional, max 20 characters; generated by the server if omitted. Generate and record a unique ID per order. A timeout leaves the outcome unknown. Check account orders and fills before taking further action. Python and Node.js SDKs do not automatically retry `PlaceOrder`, `PlaceSLTPOrder`, or `CancelOrder`.
 - `comment` - Optional label, max 128 characters; comes back in orders and in account trades. Handy for tagging orders by strategy.
 
 ### Stop Orders
@@ -518,7 +419,7 @@ Every algo strategy follows the same loop:
 2. **Signal** — compute metrics (growth, volatility, momentum) and decide action per symbol
 3. **Execute** — place or cancel orders based on signals; confirm with user before executing
 
-For one-off runs use `FinamClient` (sync). For continuous bots, use `AsyncFinamClient` with a reconnection loop (see Python SDK section).
+For one-off runs use `FinamClient` (sync). For continuous bots, use `AsyncFinamClient` with a reconnection loop (see the [SDK reference](references/sdk.md#reconnection-loop-for-long-running-bots)).
 
 ### Momentum strategy
 
@@ -590,30 +491,30 @@ To backtest a strategy on historical data, shift the `start`/`end` window in `Ba
 
 ```python
 # Continues the momentum example above (same imports and `client`)
-# Simulate momentum over 2024
-backtest_end = datetime(2025, 1, 1, tzinfo=timezone.utc)
-backtest_start = datetime(2024, 1, 1, tzinfo=timezone.utc)
+# Simulate momentum over 2025
+backtest_end = datetime(2026, 1, 1, tzinfo=timezone.utc)
+backtest_start = datetime(2025, 1, 1, tzinfo=timezone.utc)
 
 req = BarsRequest(symbol="SBER@MISX", timeframe=TimeFrame.TIME_FRAME_D)
 req.interval.start_time.FromDatetime(backtest_start)
 req.interval.end_time.FromDatetime(backtest_end)
 bars = list(client.market_data.Bars(req).bars)
 
-# Walk forward: at each bar, compute signal on the preceding window
+# This example uses 30 daily bars. The live example above uses 30 calendar days.
 window = 30
-for i in range(window, len(bars)):
+for i in range(window, len(bars) + 1):
     segment = bars[i - window:i]
     first = float(segment[0].close.value)
     last = float(segment[-1].close.value)
     signal = "BUY" if last > first else "SELL"
-    print(f"{bars[i].time.ToDatetime():%Y-%m-%d}  {signal}  close={last}")
+    print(f"{segment[-1].timestamp.ToDatetime():%Y-%m-%d}  {signal}  close={last}")
 ```
 
 > Max historical depth per request depends on timeframe (e.g. `TIME_FRAME_D` → 365 days). For longer periods, paginate by shifting the window.
 
 ## Market Scanner
 
-Scans top-100 stocks for volatility, growth, and volume. Supports filtering and sorting by any metric.
+Ranks IMOEX or NDX constituents by volatility, growth, or estimated daily turnover (volume × close, in quote currency). Growth needs two bars and volatility needs five.
 
 **Usage:**
 
@@ -627,7 +528,7 @@ python3 scripts/scanner.py [ru|us] [N] [--sort volatility|growth|volume] [--days
 # Top 10 most volatile Russian stocks (last 60 days)
 python3 scripts/scanner.py ru 10
 
-# Stocks up >5% this week with avg daily volume >500M rubles
+# Growth ≥5% over five calendar days and estimated average daily turnover ≥500M RUB
 python3 scripts/scanner.py ru --days 5 --sort growth --min-growth 5 --min-volume 500000000
 
 # Top 5 most volatile US stocks
@@ -724,137 +625,13 @@ python3 scripts/changelog.py --grep GetAsset  # releases that mention a method, 
 
 The changelog only summarizes changes — after finding the release, fetch the method's doc ([Fetching API Documentation](#fetching-api-documentation)) for exact fields. The SDK version on PyPI follows the API version, so a feature from release X needs `finam-sdk >= X` (`pip install -U finam-sdk`).
 
-## Python SDK
+## SDKs
 
-Use the Finam SDK (`pip install finam-sdk`) for any Python scripts that interact with the API — both for one-off queries and streaming/trading bots. It handles JWT issuance and refresh automatically, provides typed exceptions, and exposes the full gRPC surface via a single `FinamClient` / `AsyncFinamClient` entry point.
+For Python or Node.js client setup, account access, orders, and streaming examples, read the [SDK reference](references/sdk.md).
 
-Before running any script that imports `finam_trade_api`, make sure the package is installed — run `python3 -c "import finam_trade_api"` and, if it fails, install with `pip install finam-sdk` before executing the script.
+## Building a bar-based strategy
 
-Full reference: fetch live from `https://raw.githubusercontent.com/FinamWeb/finam-trade-api/main/sdk/python/README.md` (source: https://github.com/FinamWeb/finam-trade-api/tree/main/sdk/python)
-
-### Resolve the account ID
-
-Most account-scoped calls need an `account_id`. The JWT token itself knows which accounts it can access — fetch that via `TokenDetails` instead of hardcoding an account. Reuse this helper in every example below:
-
-```python
-import os
-from finam_trade_api.auth_messages import TokenDetailsRequest
-
-def resolve_account_id(client) -> str:
-    if account_id := os.environ.get("ACCOUNT_ID"):
-        return account_id  # explicit override — pins a specific account
-    details = client.auth.TokenDetails(TokenDetailsRequest(token=client.get_token()))
-    if len(details.account_ids) == 1:
-        return details.account_ids[0]
-    raise RuntimeError(
-        f"Token exposes {len(details.account_ids)} accounts {list(details.account_ids)}; "
-        "ask the user which one to use, or set ACCOUNT_ID to pin one"
-    )
-```
-
-If `resolve_account_id` raises because of multiple accounts, don't guess — ask the user which account to use, or have them set `ACCOUNT_ID` (or pass it directly).
-
-### Authenticate and fetch account info
-
-```python
-import os
-from finam_trade_api import FinamClient
-from finam_trade_api.accounts import GetAccountRequest
-
-with FinamClient(secret=os.environ["TRADE_API_SECRET"]) as client:
-    account = client.accounts.GetAccount(
-        GetAccountRequest(account_id=resolve_account_id(client))
-    )
-    print(account)
-```
-
-### Place a limit order and cancel it
-
-```python
-import os
-from google.type.decimal_pb2 import Decimal
-from finam_trade_api import FinamClient
-from finam_trade_api.orders import (
-    CancelOrderRequest, Order, OrderType, Side, TimeInForce,
-)
-
-with FinamClient(secret=os.environ["TRADE_API_SECRET"]) as client:
-    account_id = resolve_account_id(client)
-
-    state = client.orders.PlaceOrder(Order(
-        account_id=account_id,
-        symbol="SBER@MISX",
-        quantity=Decimal(value="1"),
-        side=Side.SIDE_BUY,
-        type=OrderType.ORDER_TYPE_LIMIT,
-        time_in_force=TimeInForce.TIME_IN_FORCE_DAY,
-        limit_price=Decimal(value="100.00"),  # far below market — won't fill
-        client_order_id="example-001",
-    ))
-    print(f"Placed: {state.order_id} status={state.status}")
-
-    cancelled = client.orders.CancelOrder(
-        CancelOrderRequest(account_id=account_id, order_id=state.order_id)
-    )
-    print(f"Cancelled: {cancelled.order_id} status={cancelled.status}")
-```
-
-### Stream live quotes (async)
-
-```python
-import asyncio, os, sys
-from finam_trade_api import AsyncFinamClient
-from finam_trade_api.market_data import SubscribeQuoteRequest
-
-async def main(symbols: list[str]) -> None:
-    async with AsyncFinamClient(secret=os.environ["TRADE_API_SECRET"]) as client:
-        async for tick in client.market_data.SubscribeQuote(
-            SubscribeQuoteRequest(symbols=symbols)
-        ):
-            print(tick, flush=True)
-
-asyncio.run(main(sys.argv[1:] or ["SBER@MISX"]))
-```
-
-**Snapshot vs updates** — the first message of a market data stream (`Quote`, `OrderBook`, `Trade`, `Bar`) carries `is_data_snapshot = True`: it's the current state, not a new event. Subsequent updates may contain only the fields that changed (e.g. a quote update with empty `last`), so merge them into the last known state instead of treating empty fields as zero. A bot must not fire signals on the snapshot as if it were fresh market activity.
-
-### Own orders, trades and portfolio streams
-
-Monitor the account by subscription instead of polling `GetOrders` / `GetAccount`:
-
-```python
-from finam_trade_api.accounts import GetAccountRequest
-from finam_trade_api.orders import SubscribeOrdersRequest, SubscribeTradesRequest
-
-account_id = resolve_account_id(client)
-for msg in client.orders.SubscribeOrders(SubscribeOrdersRequest(account_id=account_id)):
-    for order in msg.orders: ...      # order state changes
-# client.orders.SubscribeTrades(SubscribeTradesRequest(account_id=account_id))  — own fills
-# client.accounts.SubscribeAccount(GetAccountRequest(account_id=account_id))    — portfolio: equity, positions, cash
-```
-
-`SubscribeOrderTrade` is **deprecated** (the docs don't say so, the changelog does) — use `SubscribeOrders` + `SubscribeTrades` in new code. Orders placed by an SL/TP or stop order carry `triggered_order_id` — the id of the parent order.
-
-### Reconnection loop for long-running bots
-
-Streams can disconnect for two reasons: the server closes them after ~86400 s, or the JWT token expires mid-stream (`UNAUTHENTICATED`). In both cases the client must be recreated — reusing the same `AsyncFinamClient` instance after `UNAUTHENTICATED` will fail again immediately. Create the client **inside** the loop:
-
-```python
-import asyncio, os, grpc
-from finam_trade_api import AsyncFinamClient
-from finam_trade_api.market_data import SubscribeQuoteRequest
-
-async def stream_with_reconnect(symbols: list[str]) -> None:
-    while True:
-        try:
-            async with AsyncFinamClient(secret=os.environ["TRADE_API_SECRET"]) as client:
-                async for tick in client.market_data.SubscribeQuote(
-                    SubscribeQuoteRequest(symbols=symbols)
-                ):
-                    process(tick)
-        except grpc.RpcError:
-            await asyncio.sleep(5)  # brief pause before reconnect
-```
+When implementing or changing a trading rule, share its signal logic across historical and streaming data. Use `--check` for the first API run and default to dry-run for streaming. Add backtesting, paper trading, or broker execution as the task requires. See [Strategy design](references/strategy-design.md) for the history-to-stream handoff, execution modes, and verification cases.
 
 ## Strategy Examples
 
@@ -868,16 +645,5 @@ When the user asks about strategies or wants to copy one:
 2. Follow the links in the index to fetch the specific strategy README (`examples/strategies/<name>/README.md`) — it describes the rule, candle handling, safety guards, and configuration.
 3. To **copy** a strategy locally:
    - Ask which language (if multiple are available) and which target directory (default: `./<strategy_name>`).
-   - Use the GitHub Contents API to list files — it returns filenames and download URLs. Fetch the top-level strategy directory first, then the language subdirectory:
-     ```
-     https://api.github.com/repos/FinamWeb/finam-trade-api/contents/examples/strategies/<name>
-     https://api.github.com/repos/FinamWeb/finam-trade-api/contents/examples/strategies/<name>/<lang>
-     ```
-   - Download all files in a single Bash call using the `download_url` values from the API response:
-     ```bash
-     mkdir -p "<target_dir>/<lang>"
-     curl -sL "url1" -o "<target_dir>/file1" \
-          "url2" -o "<target_dir>/file2" ...
-     ```
-     Do not copy subdirectories — only top-level files in each directory.
-4. After writing all files, show the user how to install dependencies and run the dry-run check (see the language README for exact commands).
+   - Copy the strategy-level files and the full tracked tree of the chosen language at the same revision. Preserve relative paths, including `tests/`, manifests, and lockfiles. With the GitHub Contents API, follow directory entries recursively within the language directory.
+4. Install dependencies and run the copied tests from the language directory (`uv sync --locked && uv run pytest` for Python, `npm ci && npm test` for Node.js). Then follow the language README for the bounded history check (`--check`) and streaming dry-run.
