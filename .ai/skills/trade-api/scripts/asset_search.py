@@ -44,7 +44,7 @@ def parse_args():
     parser.add_argument("--name", metavar="QUERY", help="case-insensitive substring search on instrument name")
     parser.add_argument("--type", metavar="TYPE", choices=VALID_TYPES, type=str.upper, help=f"filter by type: {', '.join(sorted(VALID_TYPES))}")
     parser.add_argument("--mic", metavar="MIC", type=str.upper, help="filter by exchange MIC code (e.g. RTSX, MISX)")
-    parser.add_argument("--archived", action="store_true", default=False, help="include expired/archived instruments (uses AllAssets endpoint)")
+    parser.add_argument("--archived", action="store_true", default=False, help="search only expired/archived instruments (uses AllAssets endpoint)")
     parser.add_argument("--max", metavar="N", type=int, default=200_000, help="max assets to fetch when --archived is set (default: 200000)")
     parser.add_argument("--debug", action="store_true", help="verbose output")
 

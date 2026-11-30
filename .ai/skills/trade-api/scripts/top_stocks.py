@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""List top RU/US stocks from index constituents (IMOEX or NDX)."""
+"""List IMOEX or NDX constituents in API order."""
 
 import argparse
 import json
@@ -35,9 +35,9 @@ def fetch_constituents(client, index_symbol):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="List top RU/US stocks (IMOEX or NDX constituents).")
+    parser = argparse.ArgumentParser(description="List IMOEX or NDX constituents in API order.")
     parser.add_argument("market", nargs="?", default="ru", choices=("ru", "us"))
-    parser.add_argument("--n", type=int, default=None, metavar="N", help="limit output to first N entries")
+    parser.add_argument("--n", type=int, default=None, metavar="N", help="show the first N constituents in API order")
     parser.add_argument("--json", action="store_true", help="output raw JSON instead of table")
     args = parser.parse_args()
 
@@ -52,7 +52,7 @@ def main():
         return
 
     market_label = "RU (IMOEX)" if args.market == "ru" else "US (NDX)"
-    print(f"\nTop {len(constituents)} {market_label} stocks:\n")
+    print(f"\n{market_label}: {len(constituents)} constituents in API order:\n")
     header = f"{'#':<5}{'Symbol':<16}{'Name'}"
     print(header)
     print("─" * 50)
