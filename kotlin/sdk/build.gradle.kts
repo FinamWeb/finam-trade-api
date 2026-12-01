@@ -121,7 +121,7 @@ publishing {
                     developer {
                         id.set("FinamTrade")
                         name.set("FinamTrade")
-                        url.set("https://tradeapi.finam.ru/")
+                        url.set("https://api.finam.ru/")
                     }
                 }
                 scm {

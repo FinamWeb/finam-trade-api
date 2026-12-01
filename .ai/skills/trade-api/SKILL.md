@@ -10,7 +10,7 @@ metadata: '{"openclaw": {"emoji": "📈", "homepage": "https://api.finam.ru/", "
 
 To execute Trade API requests, the skill needs one credential:
 
-- `TRADE_API_SECRET` — API token. Get it at [tradeapi.finam.ru/docs/tokens](https://tradeapi.finam.ru/docs/tokens/)
+- `TRADE_API_SECRET` — API token. Get it at [api.finam.ru/docs/tokens](https://api.finam.ru/docs/tokens/)
 
 You can use this skill without it — to design strategies, explore docs, or write scripts.
 
@@ -51,7 +51,7 @@ Set up `.env` for the user rather than asking them to type shell commands:
    ```shell
    git rev-parse --is-inside-work-tree >/dev/null 2>&1 && { grep -qxF '.env' .gitignore 2>/dev/null || echo '.env' >> .gitignore; }
    ```
-3. Tell the user the full path to `.env`, ask them to open it in any text editor, paste the token right after `TRADE_API_SECRET=` (no quotes or spaces), save, and let you know. Mention where to get a token ([tokens page](https://tradeapi.finam.ru/docs/tokens/)) and that a 2-week demo account is available there.
+3. Tell the user the full path to `.env`, ask them to open it in any text editor, paste the token right after `TRADE_API_SECRET=` (no quotes or spaces), save, and let you know. Mention where to get a token ([tokens page](https://api.finam.ru/docs/tokens/)) and that a 2-week demo account is available there.
 4. When they confirm, retry the request with the auth prefix.
 
 If `.env` already exists but the prefix still reports ❌, skip to step 3 — the key is probably empty or misspelled.
@@ -61,7 +61,7 @@ Users who prefer not to keep a file can export the variable in their own termina
 **Handling the secret** — the token gives full trading access to the user's account, and anything that appears in the conversation is stored in the session history:
 - Don't ask the user to paste the token into the chat, and don't run `export TRADE_API_SECRET=...` with the value on their behalf.
 - Don't display the value or the contents of files that hold it: no `echo $TRADE_API_SECRET`, `env`, `printenv`, no `cat`/Read of `.env` or `.claude/settings.local.json`. Get the value only through the auth prefix.
-- If the user pastes the token into the chat anyway, warn them that it is now exposed and recommend revoking it and issuing a new one on the [tokens page](https://tradeapi.finam.ru/docs/tokens/).
+- If the user pastes the token into the chat anyway, warn them that it is now exposed and recommend revoking it and issuing a new one on the [tokens page](https://api.finam.ru/docs/tokens/).
 
 ### Resolving the account ID
 
@@ -80,7 +80,7 @@ echo "ACCOUNT_ID=${ACCOUNT_ID:-❌ could not resolve automatically}"
 - If the token exposes **multiple** accounts and none is pre-set, the command above resolves to empty. In that case, run `printf '%s\n' "$DETAILS" | jq -r '.account_ids'` and ask the user which account to use for this session before making any account-scoped request — don't guess which one.
 - Use `$ACCOUNT_ID` in every request below. Like `$TOKEN`, it lives only within one shell call — once resolved, put the value into later calls yourself (`ACCOUNT_ID=... && ...` after the prefix).
 
-**Demo account:** Can be opened at the [tokens page](https://tradeapi.finam.ru/docs/tokens/). Valid for 2 weeks; works identically to a real account.
+**Demo account:** Can be opened at the [tokens page](https://api.finam.ru/docs/tokens/). Valid for 2 weeks; works identically to a real account.
 
 **Rate limits:** 200 requests/min per method by default (some methods are lower) — see [Rate Limits](#rate-limits).
 
