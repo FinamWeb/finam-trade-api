@@ -3602,6 +3602,11 @@
           "$ref": "#/definitions/GetAssetResponsePriceStep",
           "title": "Шаг цены, зависящий от цены заявки. Заполняется только когда min_step = 0: используйте step, если цена заявки ниже threshold_price, и step_from_threshold, если равна или выше"
         },
+        "price_cost": {
+          "type": "number",
+          "format": "double",
+          "description": "Коэффициент преобразования котировки в денежную стоимость одной единицы\nинструмента (для деривативов — одного контракта) в валюте quote_currency.\nДенежная стоимость шага цены равна произведению шага цены на price_cost.\nПри min_step \u003e 0 шаг цены равен min_step / 10^decimals.\nПри min_step = 0 и заполненном price_step шаг выбирается по цене заявки:\nprice_step.step, если цена ниже price_step.threshold_price;\nprice_step.step_from_threshold, если цена равна порогу или выше.\nЗначения шагов из price_step используются без масштабирования.\nЕсли min_step = 0 и price_step отсутствует, данных для расчета шага недостаточно."
+        },
         "future_details": {
           "$ref": "#/definitions/GetAssetResponseFutureDetails",
           "title": "Специфичные параметры для инструмента типа \"Фьючерс\""

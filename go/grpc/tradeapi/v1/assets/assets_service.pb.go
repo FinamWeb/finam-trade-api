@@ -630,6 +630,16 @@ type GetAssetResponse struct {
 	QuoteCurrency string `protobuf:"bytes,13,opt,name=quote_currency,json=quoteCurrency,proto3" json:"quote_currency,omitempty"`
 	// Шаг цены, зависящий от цены заявки. Заполняется только когда min_step = 0: используйте step, если цена заявки ниже threshold_price, и step_from_threshold, если равна или выше
 	PriceStep *GetAssetResponse_PriceStep `protobuf:"bytes,17,opt,name=price_step,json=priceStep,proto3" json:"price_step,omitempty"`
+	// Коэффициент преобразования котировки в денежную стоимость одной единицы
+	// инструмента (для деривативов — одного контракта) в валюте quote_currency.
+	// Денежная стоимость шага цены равна произведению шага цены на price_cost.
+	// При min_step > 0 шаг цены равен min_step / 10^decimals.
+	// При min_step = 0 и заполненном price_step шаг выбирается по цене заявки:
+	// price_step.step, если цена ниже price_step.threshold_price;
+	// price_step.step_from_threshold, если цена равна порогу или выше.
+	// Значения шагов из price_step используются без масштабирования.
+	// Если min_step = 0 и price_step отсутствует, данных для расчета шага недостаточно.
+	PriceCost float64 `protobuf:"fixed64,18,opt,name=price_cost,json=priceCost,proto3" json:"price_cost,omitempty"`
 	// Types that are valid to be assigned to AssetDetails:
 	//
 	//	*GetAssetResponse_FutureDetails_
@@ -760,6 +770,13 @@ func (x *GetAssetResponse) GetPriceStep() *GetAssetResponse_PriceStep {
 		return x.PriceStep
 	}
 	return nil
+}
+
+func (x *GetAssetResponse) GetPriceCost() float64 {
+	if x != nil {
+		return x.PriceCost
+	}
+	return 0
 }
 
 func (x *GetAssetResponse) GetAssetDetails() isGetAssetResponse_AssetDetails {
@@ -2278,8 +2295,7 @@ const file_grpc_tradeapi_v1_assets_assets_service_proto_rawDesc = "" +
 	"\x0fGetAssetRequest\x12\x16\n" +
 	"\x06symbol\x18\x01 \x01(\tR\x06symbol\x12\x1d\n" +
 	"\n" +
-	"account_id\x18\x02 \x01(\tR\taccountId\"\xea\n" +
-	"\n" +
+	"account_id\x18\x02 \x01(\tR\taccountId\"\x89\v\n" +
 	"\x10GetAssetResponse\x12\x14\n" +
 	"\x05board\x18\x01 \x01(\tR\x05board\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x16\n" +
@@ -2295,7 +2311,9 @@ const file_grpc_tradeapi_v1_assets_assets_service_proto_rawDesc = "" +
 	"\x0fexpiration_date\x18\f \x01(\v2\x11.google.type.DateB\x02\x18\x01R\x0eexpirationDate\x12%\n" +
 	"\x0equote_currency\x18\r \x01(\tR\rquoteCurrency\x12R\n" +
 	"\n" +
-	"price_step\x18\x11 \x01(\v23.grpc.tradeapi.v1.assets.GetAssetResponse.PriceStepR\tpriceStep\x12`\n" +
+	"price_step\x18\x11 \x01(\v23.grpc.tradeapi.v1.assets.GetAssetResponse.PriceStepR\tpriceStep\x12\x1d\n" +
+	"\n" +
+	"price_cost\x18\x12 \x01(\x01R\tpriceCost\x12`\n" +
 	"\x0efuture_details\x18\x0e \x01(\v27.grpc.tradeapi.v1.assets.GetAssetResponse.FutureDetailsH\x00R\rfutureDetails\x12`\n" +
 	"\x0eoption_details\x18\x0f \x01(\v27.grpc.tradeapi.v1.assets.GetAssetResponse.OptionDetailsH\x00R\roptionDetails\x12Z\n" +
 	"\fbond_details\x18\x10 \x01(\v25.grpc.tradeapi.v1.assets.GetAssetResponse.BondDetailsH\x00R\vbondDetails\x1a\x8f\x01\n" +
