@@ -1,7 +1,5 @@
 # Finam SDKs
 
-Starting with SDK 2.25.0, use `client.news` in Python or `api.news` with types from `@finam/trade-api/news` in Node.js. [News reference](news.md)
-
 ## Python SDK
 
 Use the Finam SDK (`pip install finam-sdk`) for any Python scripts that interact with the API — both for one-off queries and streaming/trading bots. It handles JWT issuance and refresh automatically, provides typed exceptions, and exposes the full gRPC surface via a single `FinamClient` / `AsyncFinamClient` entry point.
@@ -48,7 +46,7 @@ with FinamClient(secret=os.environ["TRADE_API_SECRET"]) as client:
 
 ### Place a limit order and cancel it
 
-**This example places a real DAY buy order. It may fill before cancellation.** Confirm the account, symbol, quantity (in units, respecting the lot size), limit price, and intended cancellation with the user. Run the read-only account example first. The script requires a token for exactly one account, an explicit `TRADE_API_LIMIT_PRICE`, and `TRADE_API_EXECUTE=1`. Set `TRADE_API_SYMBOL` and `TRADE_API_QUANTITY` to the confirmed values.
+**This example places a real DAY buy order. It may fill before cancellation.** Confirm the account, symbol, quantity (in units, respecting the lot size), limit price, and intended cancellation with the user. Run the read-only account example first. The script requires a token for exactly one account, explicit `TRADE_API_SYMBOL`, `TRADE_API_QUANTITY` and `TRADE_API_LIMIT_PRICE`, and `TRADE_API_EXECUTE=1`.
 
 ```python
 import os
@@ -63,6 +61,7 @@ from finam_trade_api.orders import (
     Side,
     TimeInForce,
 )
+from finam_trade_api.retry import RetryPolicy
 from google.type.decimal_pb2 import Decimal
 
 
@@ -74,13 +73,13 @@ def main() -> None:
         )
     try:
         limit_price = os.environ["TRADE_API_LIMIT_PRICE"]
+        symbol = os.environ["TRADE_API_SYMBOL"]
+        quantity = os.environ["TRADE_API_QUANTITY"]
     except KeyError as exc:
-        raise RuntimeError("set TRADE_API_LIMIT_PRICE to the intended limit price") from exc
+        raise RuntimeError(f"set {exc.args[0]} to the confirmed value") from exc
 
-    symbol = os.environ.get("TRADE_API_SYMBOL", "SBER@MISX")
-    quantity = os.environ.get("TRADE_API_QUANTITY", "1")
-
-    with FinamClient(secret=secret) as client:
+    # The SDK retries PlaceOrder/CancelOrder on UNAVAILABLE; a retry can duplicate the order.
+    with FinamClient(secret=secret, retry_policy=RetryPolicy(max_attempts=1)) as client:
         token = client.get_token()
         if token is None:
             raise RuntimeError("authentication did not return a token")
@@ -185,4 +184,4 @@ async def stream_with_reconnect(symbols: list[str]) -> None:
 
 ## Node.js SDK
 
-Use `@finam/trade-api` for the TypeScript client. `@finam/grpc-tradeapi` contains raw bindings. Use `withTradeApi` for bounded work or `createTradeApi` and `await api.close()` for an explicitly managed client. Streams accept an `AbortSignal`; the application handles resubscription. Eligible unary calls retry `UNAVAILABLE` by default. Both SDKs exclude order placement, SL/TP placement, and cancellation from automatic retries. If the response is lost, reconcile account orders and fills before acting. [Node.js SDK](https://github.com/FinamWeb/finam-trade-api/tree/main/sdk/node)
+Use `@finam/trade-api` for the TypeScript client. `@finam/grpc-tradeapi` contains raw bindings. Use `withTradeApi` for bounded work or `createTradeApi` and `await api.close()` for an explicitly managed client. Streams accept an `AbortSignal`; the application handles resubscription. Unary calls retry `UNAVAILABLE` by default, including order placement, SL/TP placement, and cancellation in both SDKs: for order placement, pass `retry: false` (Python: `retry_policy=RetryPolicy(max_attempts=1)`). If the response is lost, reconcile account orders and fills before acting. [Node.js SDK](https://github.com/FinamWeb/finam-trade-api/tree/main/sdk/node)
