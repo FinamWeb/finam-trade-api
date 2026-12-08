@@ -9,7 +9,7 @@
 | `GetNews` — latest state of one item by `id` + `source` | `GET /v1/news/{news_id}?source=...` | `NewsService/GetNews` |
 | `SubscribeNews` — live stream with optional backfill | — | `NewsService/SubscribeNews` (server stream) |
 
-**Minimum SDK version: 2.25.0** for both `finam-sdk` (Python, `client.news`) and `@finam/trade-api` (Node.js, `api.news`). Use REST for one-off lookups and gRPC for live subscriptions.
+Use REST for history, items and sources; `SubscribeNews` is gRPC-only.
 
 ### REST
 
@@ -36,50 +36,6 @@ curl -sL "https://api.finam.ru/v1/news/413142?source=finam" --header "Authorizat
 - Pagination: if `next_cursor` is non-empty, repeat the same request with `--data-urlencode "cursor=<next_cursor>"`.
 - In REST JSON `id` and `version` are strings (int64); pass `id` back as-is in the `GetNews` path.
 - News responses are not valid JSON: titles and text contain unescaped control characters, so plain `jq` fails with `control characters ... must be escaped`. Pipe through `tr '\000-\037' ' '` as above; in Python use `json.loads(body, strict=False)`. gRPC is unaffected.
-
-### Python SDK
-
-The examples below require `finam-sdk >= 2.25.0`. On earlier versions, use the REST endpoints above for history, items, and sources.
-
-```python
-import os
-from datetime import datetime, timedelta, timezone
-
-from finam_trade_api import FinamClient
-from finam_trade_api.news import GetNewsHistoryRequest, GetNewsRequest, NewsFilter
-
-with FinamClient(secret=os.environ["TRADE_API_SECRET"]) as client:
-    now = datetime.now(timezone.utc)
-    req = GetNewsHistoryRequest(filter=NewsFilter(symbols=["SBER@MISX"]), page_size=100)
-    getattr(req.time_range, "from").FromDatetime(now - timedelta(days=1))
-    req.time_range.to.FromDatetime(now)
-    while True:
-        page = client.news.GetNewsHistory(req)
-        for item in page.items:
-            print(item.published_at.ToJsonString(), item.source, item.id, item.title)
-        if not page.next_cursor:
-            break
-        req.cursor = page.next_cursor
-
-    one = client.news.GetNews(GetNewsRequest(news_id=413142, source="finam")).item
-```
-
-Live stream with three hours of backfill (up to 24 hours supported):
-
-```python
-import os
-from datetime import datetime, timedelta, timezone
-
-from finam_trade_api import FinamClient
-from finam_trade_api.news import NewsFilter, SubscribeNewsRequest
-
-req = SubscribeNewsRequest(filter=NewsFilter(symbols=["SBER@MISX"]))
-getattr(req, "from").FromDatetime(datetime.now(timezone.utc) - timedelta(hours=3))
-with FinamClient(secret=os.environ["TRADE_API_SECRET"]) as client:
-    for batch in client.news.SubscribeNews(req):
-        for item in batch.items:  # an empty batch is a heartbeat
-            print(item.source, item.id, item.version, item.title)
-```
 
 ### Sources
 
