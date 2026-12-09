@@ -71,12 +71,15 @@ def main() -> None:
         raise RuntimeError(
             "set TRADE_API_EXECUTE=1 to acknowledge that this example places a real order"
         )
-    try:
-        limit_price = os.environ["TRADE_API_LIMIT_PRICE"]
-        symbol = os.environ["TRADE_API_SYMBOL"]
-        quantity = os.environ["TRADE_API_QUANTITY"]
-    except KeyError as exc:
-        raise RuntimeError(f"set {exc.args[0]} to the confirmed value") from exc
+    params = {}
+    for name in ("TRADE_API_SYMBOL", "TRADE_API_QUANTITY", "TRADE_API_LIMIT_PRICE"):
+        value = os.environ.get(name, "").strip()
+        if not value:
+            raise RuntimeError(f"set {name} to the confirmed value")
+        params[name] = value
+    symbol = params["TRADE_API_SYMBOL"]
+    quantity = params["TRADE_API_QUANTITY"]
+    limit_price = params["TRADE_API_LIMIT_PRICE"]
 
     # The SDK retries PlaceOrder/CancelOrder on UNAVAILABLE; a retry can duplicate the order.
     with FinamClient(secret=secret, retry_policy=RetryPolicy(max_attempts=1)) as client:
