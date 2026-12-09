@@ -227,7 +227,7 @@ Position prices have separate currency fields, `current_price_currency` and `ave
 
 ### Account Trades and Transactions
 
-`interval.end_time` is **required** (the docs still mark it optional; without it the API answers `400: Interval 'endTime' is required`). `start_time` is optional: without it, or if it is earlier than the account's first trade, data starts from the beginning of the account history.
+`interval.end_time` is **required** (the docs still mark it optional; without it the API answers `400: Interval 'endTime' is required`). `start_time` is optional: without it, or if it is earlier than the account's first trade, data starts from the beginning of the account history. For MT5 accounts the server may not know the start date and answers `INVALID_ARGUMENT`; pass `start_time` explicitly there.
 
 ```shell
 curl -sLG "https://api.finam.ru/v1/accounts/$ACCOUNT_ID/trades" --header "Authorization: $TOKEN" \
@@ -309,7 +309,7 @@ curl -sL "https://api.finam.ru/v1/instruments/$SYMBOL/bars?timeframe=$TIMEFRAME&
 
 - Format: `YYYY-MM-DDTHH:MM:SSZ` or `YYYY-MM-DDTHH:MM:SS+HH:MM`
 - `start_time` - Inclusive (interval start, included in results)
-- `end_time` - Exclusive (interval end, NOT included in results)
+- `end_time` - Inclusive in practice (a bar that opens exactly at `end_time` is returned; the docs say exclusive)
 - Examples:
     - `2024-01-15T10:30:00Z` (UTC)
     - `2024-01-15T10:30:00+03:00` (Moscow time, UTC+3)
@@ -409,108 +409,6 @@ ORDER_ID="12345678"
 curl -sL --request DELETE "https://api.finam.ru/v1/accounts/$ACCOUNT_ID/orders/$ORDER_ID" \
   --header "Authorization: $TOKEN" | jq
 ```
-
-## Building Strategies
-
-### Pattern: scan → signal → execute
-
-Every algo strategy follows the same loop:
-1. **Scan** — fetch market data for a universe of instruments (candles, quotes, scanner)
-2. **Signal** — compute metrics (growth, volatility, momentum) and decide action per symbol
-3. **Execute** — place or cancel orders based on signals; confirm with user before executing
-
-For one-off runs use `FinamClient` (sync). For continuous bots, use `AsyncFinamClient` with a reconnection loop (see the [SDK reference](references/sdk.md#reconnection-loop-for-long-running-bots)).
-
-### Momentum strategy
-
-Buy if the stock grew over the last N days, sell otherwise:
-
-```python
-import os
-from datetime import datetime, timedelta, timezone
-from google.type.decimal_pb2 import Decimal
-from finam_trade_api import FinamClient
-from finam_trade_api.auth_messages import TokenDetailsRequest
-from finam_trade_api.market_data import BarsRequest, TimeFrame
-from finam_trade_api.orders import Order, OrderType, Side, TimeInForce
-
-SYMBOLS = ["SBER@MISX", "GAZP@MISX", "LKOH@MISX"]
-LOOKBACK_DAYS = 30
-QUANTITY = "1"
-
-def get_growth(client, symbol, days):
-    end = datetime.now(timezone.utc)
-    start = end - timedelta(days=days)
-    req = BarsRequest(symbol=symbol, timeframe=TimeFrame.TIME_FRAME_D)
-    req.interval.start_time.FromDatetime(start)
-    req.interval.end_time.FromDatetime(end)
-    bars = list(client.market_data.Bars(req).bars)
-    if len(bars) < 2:
-        return None
-    first, last = float(bars[0].close.value), float(bars[-1].close.value)
-    return (last - first) / first * 100
-
-def resolve_account_id(client) -> str:
-    if account_id := os.environ.get("ACCOUNT_ID"):
-        return account_id
-    details = client.auth.TokenDetails(TokenDetailsRequest(token=client.get_token()))
-    if len(details.account_ids) == 1:
-        return details.account_ids[0]
-    raise RuntimeError(
-        f"Token exposes {len(details.account_ids)} accounts {list(details.account_ids)}; "
-        "ask the user which one to use, or set ACCOUNT_ID to pin one"
-    )
-
-with FinamClient(secret=os.environ["TRADE_API_SECRET"]) as client:
-    account_id = resolve_account_id(client)
-
-    for symbol in SYMBOLS:
-        growth = get_growth(client, symbol, LOOKBACK_DAYS)
-        if growth is None:
-            print(f"{symbol}: not enough data, skipping")
-            continue
-
-        side = Side.SIDE_BUY if growth > 0 else Side.SIDE_SELL
-        print(f"{symbol}: growth={growth:+.1f}% → {'BUY' if side == Side.SIDE_BUY else 'SELL'}")
-
-        # IMPORTANT: confirm with user before uncommenting
-        # state = client.orders.PlaceOrder(Order(
-        #     account_id=account_id,
-        #     symbol=symbol,
-        #     quantity=Decimal(value=QUANTITY),
-        #     side=side,
-        #     type=OrderType.ORDER_TYPE_MARKET,
-        #     time_in_force=TimeInForce.TIME_IN_FORCE_DAY,
-        # ))
-        # print(f"  Order placed: {state.order_id}")
-```
-
-### Backtesting
-
-To backtest a strategy on historical data, shift the `start`/`end` window in `BarsRequest` to a past period and replay your signal logic bar by bar. No external framework needed:
-
-```python
-# Continues the momentum example above (same imports and `client`)
-# Simulate momentum over 2025
-backtest_end = datetime(2026, 1, 1, tzinfo=timezone.utc)
-backtest_start = datetime(2025, 1, 1, tzinfo=timezone.utc)
-
-req = BarsRequest(symbol="SBER@MISX", timeframe=TimeFrame.TIME_FRAME_D)
-req.interval.start_time.FromDatetime(backtest_start)
-req.interval.end_time.FromDatetime(backtest_end)
-bars = list(client.market_data.Bars(req).bars)
-
-# This example uses 30 daily bars. The live example above uses 30 calendar days.
-window = 30
-for i in range(window, len(bars) + 1):
-    segment = bars[i - window:i]
-    first = float(segment[0].close.value)
-    last = float(segment[-1].close.value)
-    signal = "BUY" if last > first else "SELL"
-    print(f"{segment[-1].timestamp.ToDatetime():%Y-%m-%d}  {signal}  close={last}")
-```
-
-> Max historical depth per request depends on timeframe (e.g. `TIME_FRAME_D` → 365 days). For longer periods, paginate by shifting the window.
 
 ## Market Scanner
 
@@ -631,7 +529,9 @@ For Python or Node.js client setup, account access, orders, and streaming exampl
 
 ## Building a bar-based strategy
 
-When implementing or changing a trading rule, share its signal logic across historical and streaming data. Use `--check` for the first API run and default to dry-run for streaming. Add backtesting, paper trading, or broker execution as the task requires. See [Strategy design](references/strategy-design.md) for the history-to-stream handoff, execution modes, and verification cases.
+A strategy runs scan → signal → execute: fetch market data for a set of instruments, compute a signal per symbol, then place or cancel orders — confirm with the user before executing. For one-off runs use `FinamClient` (sync); for continuous bots, `AsyncFinamClient` with a [reconnection loop](references/sdk.md#reconnection-loop-for-long-running-bots).
+
+When implementing or changing a trading rule, share its signal logic across historical and streaming data. Use `--check` for the first API run and default to dry-run for streaming. Add backtesting, paper trading, or broker execution as the task requires. See [Strategy design](references/strategy-design.md) for bar handling, the history-to-stream handoff, backtesting, a momentum example, execution modes, and verification cases.
 
 ## Strategy Examples
 
