@@ -344,6 +344,12 @@ components:
         is_data_snapshot:
           type: boolean
           description: "Признак того, что данные являются снэпшотом"
+        ask_time:
+          $ref: "#/components/schemas/Timestamp"
+          description: "Время последнего обновления лучшей цены аска. Заполняется при наличии активного аска"
+        bid_time:
+          $ref: "#/components/schemas/Timestamp"
+          description: "Время последнего обновления лучшей цены бида. Заполняется при наличии активного бида"
         option:
           type: object
           properties:
