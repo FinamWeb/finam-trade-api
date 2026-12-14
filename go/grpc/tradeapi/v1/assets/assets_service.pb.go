@@ -630,15 +630,9 @@ type GetAssetResponse struct {
 	QuoteCurrency string `protobuf:"bytes,13,opt,name=quote_currency,json=quoteCurrency,proto3" json:"quote_currency,omitempty"`
 	// Шаг цены, зависящий от цены заявки. Заполняется только когда min_step = 0: используйте step, если цена заявки ниже threshold_price, и step_from_threshold, если равна или выше
 	PriceStep *GetAssetResponse_PriceStep `protobuf:"bytes,17,opt,name=price_step,json=priceStep,proto3" json:"price_step,omitempty"`
-	// Коэффициент преобразования котировки в денежную стоимость одной единицы
-	// инструмента (для деривативов — одного контракта) в валюте quote_currency.
-	// Денежная стоимость шага цены равна произведению шага цены на price_cost.
-	// При min_step > 0 шаг цены равен min_step / 10^decimals.
-	// При min_step = 0 и заполненном price_step шаг выбирается по цене заявки:
-	// price_step.step, если цена ниже price_step.threshold_price;
-	// price_step.step_from_threshold, если цена равна порогу или выше.
-	// Значения шагов из price_step используются без масштабирования.
-	// Если min_step = 0 и price_step отсутствует, данных для расчета шага недостаточно.
+	// Денежное изменение стоимости одной единицы инструмента (для деривативов — одного контракта) при увеличении котировки на 1,0 в принятой для инструмента шкале цен. Значение выражается в валюте расчётов соответствующего режима торгов, которая может отличаться от quote_currency.
+	//
+	// Денежная стоимость минимального шага цены равна price_cost × шаг котировки. Для облигации с котировкой в процентах от номинала изменение на 1,0 означает переход, например, с 99% до 100%. Для фьючерса с котировкой в пунктах — движение на один пункт.
 	PriceCost float64 `protobuf:"fixed64,18,opt,name=price_cost,json=priceCost,proto3" json:"price_cost,omitempty"`
 	// Types that are valid to be assigned to AssetDetails:
 	//

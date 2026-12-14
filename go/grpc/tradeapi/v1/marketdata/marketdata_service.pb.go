@@ -1096,6 +1096,10 @@ type Quote struct {
 	OpenInterest *decimal.Decimal `protobuf:"bytes,16,opt,name=open_interest,json=openInterest,proto3" json:"open_interest,omitempty"`
 	// Признак того, что данные являются снэпшотом
 	IsDataSnapshot bool `protobuf:"varint,17,opt,name=is_data_snapshot,json=isDataSnapshot,proto3" json:"is_data_snapshot,omitempty"`
+	// Время последнего обновления лучшей цены аска. Заполняется при наличии активного аска
+	AskTime *timestamppb.Timestamp `protobuf:"bytes,18,opt,name=ask_time,json=askTime,proto3" json:"ask_time,omitempty"`
+	// Время последнего обновления лучшей цены бида. Заполняется при наличии активного бида
+	BidTime *timestamppb.Timestamp `protobuf:"bytes,19,opt,name=bid_time,json=bidTime,proto3" json:"bid_time,omitempty"`
 	// Types that are valid to be assigned to Additions:
 	//
 	//	*Quote_Option_
@@ -1251,6 +1255,20 @@ func (x *Quote) GetIsDataSnapshot() bool {
 		return x.IsDataSnapshot
 	}
 	return false
+}
+
+func (x *Quote) GetAskTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.AskTime
+	}
+	return nil
+}
+
+func (x *Quote) GetBidTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.BidTime
+	}
+	return nil
 }
 
 func (x *Quote) GetAdditions() isQuote_Additions {
@@ -2056,7 +2074,8 @@ const file_grpc_tradeapi_v1_marketdata_marketdata_service_proto_rawDesc = "" +
 	"\x03low\x18\x04 \x01(\v2\x14.google.type.DecimalR\x03low\x12*\n" +
 	"\x05close\x18\x05 \x01(\v2\x14.google.type.DecimalR\x05close\x12,\n" +
 	"\x06volume\x18\x06 \x01(\v2\x14.google.type.DecimalR\x06volume\x12(\n" +
-	"\x10is_data_snapshot\x18\a \x01(\bR\x0eisDataSnapshot\"\xf9\t\n" +
+	"\x10is_data_snapshot\x18\a \x01(\bR\x0eisDataSnapshot\"\xe7\n" +
+	"\n" +
 	"\x05Quote\x12\x16\n" +
 	"\x06symbol\x18\x01 \x01(\tR\x06symbol\x128\n" +
 	"\ttimestamp\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12&\n" +
@@ -2075,7 +2094,9 @@ const file_grpc_tradeapi_v1_marketdata_marketdata_service_proto_rawDesc = "" +
 	"\x05close\x18\x0e \x01(\v2\x14.google.type.DecimalR\x05close\x12,\n" +
 	"\x06change\x18\x0f \x01(\v2\x14.google.type.DecimalR\x06change\x129\n" +
 	"\ropen_interest\x18\x10 \x01(\v2\x14.google.type.DecimalR\fopenInterest\x12(\n" +
-	"\x10is_data_snapshot\x18\x11 \x01(\bR\x0eisDataSnapshot\x12C\n" +
+	"\x10is_data_snapshot\x18\x11 \x01(\bR\x0eisDataSnapshot\x125\n" +
+	"\bask_time\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\aaskTime\x125\n" +
+	"\bbid_time\x18\x13 \x01(\v2\x1a.google.protobuf.TimestampR\abidTime\x12C\n" +
 	"\x06option\x182 \x01(\v2).grpc.tradeapi.v1.marketdata.Quote.OptionH\x00R\x06option\x1a\xa1\x03\n" +
 	"\x06Option\x129\n" +
 	"\ropen_interest\x18\x01 \x01(\v2\x14.google.type.DecimalR\fopenInterest\x12C\n" +
@@ -2272,54 +2293,56 @@ var file_grpc_tradeapi_v1_marketdata_marketdata_service_proto_depIdxs = []int32{
 	30, // 29: grpc.tradeapi.v1.marketdata.Quote.close:type_name -> google.type.Decimal
 	30, // 30: grpc.tradeapi.v1.marketdata.Quote.change:type_name -> google.type.Decimal
 	30, // 31: grpc.tradeapi.v1.marketdata.Quote.open_interest:type_name -> google.type.Decimal
-	25, // 32: grpc.tradeapi.v1.marketdata.Quote.option:type_name -> grpc.tradeapi.v1.marketdata.Quote.Option
-	26, // 33: grpc.tradeapi.v1.marketdata.OrderBook.rows:type_name -> grpc.tradeapi.v1.marketdata.OrderBook.Row
-	29, // 34: grpc.tradeapi.v1.marketdata.Trade.timestamp:type_name -> google.protobuf.Timestamp
-	30, // 35: grpc.tradeapi.v1.marketdata.Trade.price:type_name -> google.type.Decimal
-	30, // 36: grpc.tradeapi.v1.marketdata.Trade.size:type_name -> google.type.Decimal
-	31, // 37: grpc.tradeapi.v1.marketdata.Trade.side:type_name -> grpc.tradeapi.v1.Side
-	30, // 38: grpc.tradeapi.v1.marketdata.Trade.open_interest:type_name -> google.type.Decimal
-	27, // 39: grpc.tradeapi.v1.marketdata.StreamOrderBook.rows:type_name -> grpc.tradeapi.v1.marketdata.StreamOrderBook.Row
-	20, // 40: grpc.tradeapi.v1.marketdata.SubscribeLatestTradesResponse.trades:type_name -> grpc.tradeapi.v1.marketdata.Trade
-	30, // 41: grpc.tradeapi.v1.marketdata.Quote.Option.open_interest:type_name -> google.type.Decimal
-	30, // 42: grpc.tradeapi.v1.marketdata.Quote.Option.implied_volatility:type_name -> google.type.Decimal
-	30, // 43: grpc.tradeapi.v1.marketdata.Quote.Option.theoretical_price:type_name -> google.type.Decimal
-	30, // 44: grpc.tradeapi.v1.marketdata.Quote.Option.delta:type_name -> google.type.Decimal
-	30, // 45: grpc.tradeapi.v1.marketdata.Quote.Option.gamma:type_name -> google.type.Decimal
-	30, // 46: grpc.tradeapi.v1.marketdata.Quote.Option.theta:type_name -> google.type.Decimal
-	30, // 47: grpc.tradeapi.v1.marketdata.Quote.Option.vega:type_name -> google.type.Decimal
-	30, // 48: grpc.tradeapi.v1.marketdata.Quote.Option.rho:type_name -> google.type.Decimal
-	30, // 49: grpc.tradeapi.v1.marketdata.OrderBook.Row.price:type_name -> google.type.Decimal
-	30, // 50: grpc.tradeapi.v1.marketdata.OrderBook.Row.sell_size:type_name -> google.type.Decimal
-	30, // 51: grpc.tradeapi.v1.marketdata.OrderBook.Row.buy_size:type_name -> google.type.Decimal
-	1,  // 52: grpc.tradeapi.v1.marketdata.OrderBook.Row.action:type_name -> grpc.tradeapi.v1.marketdata.OrderBook.Row.Action
-	29, // 53: grpc.tradeapi.v1.marketdata.OrderBook.Row.timestamp:type_name -> google.protobuf.Timestamp
-	30, // 54: grpc.tradeapi.v1.marketdata.StreamOrderBook.Row.price:type_name -> google.type.Decimal
-	30, // 55: grpc.tradeapi.v1.marketdata.StreamOrderBook.Row.sell_size:type_name -> google.type.Decimal
-	30, // 56: grpc.tradeapi.v1.marketdata.StreamOrderBook.Row.buy_size:type_name -> google.type.Decimal
-	2,  // 57: grpc.tradeapi.v1.marketdata.StreamOrderBook.Row.action:type_name -> grpc.tradeapi.v1.marketdata.StreamOrderBook.Row.Action
-	29, // 58: grpc.tradeapi.v1.marketdata.StreamOrderBook.Row.timestamp:type_name -> google.protobuf.Timestamp
-	3,  // 59: grpc.tradeapi.v1.marketdata.MarketDataService.Bars:input_type -> grpc.tradeapi.v1.marketdata.BarsRequest
-	5,  // 60: grpc.tradeapi.v1.marketdata.MarketDataService.LastQuote:input_type -> grpc.tradeapi.v1.marketdata.QuoteRequest
-	7,  // 61: grpc.tradeapi.v1.marketdata.MarketDataService.OrderBook:input_type -> grpc.tradeapi.v1.marketdata.OrderBookRequest
-	9,  // 62: grpc.tradeapi.v1.marketdata.MarketDataService.LatestTrades:input_type -> grpc.tradeapi.v1.marketdata.LatestTradesRequest
-	11, // 63: grpc.tradeapi.v1.marketdata.MarketDataService.SubscribeQuote:input_type -> grpc.tradeapi.v1.marketdata.SubscribeQuoteRequest
-	13, // 64: grpc.tradeapi.v1.marketdata.MarketDataService.SubscribeOrderBook:input_type -> grpc.tradeapi.v1.marketdata.SubscribeOrderBookRequest
-	23, // 65: grpc.tradeapi.v1.marketdata.MarketDataService.SubscribeLatestTrades:input_type -> grpc.tradeapi.v1.marketdata.SubscribeLatestTradesRequest
-	15, // 66: grpc.tradeapi.v1.marketdata.MarketDataService.SubscribeBars:input_type -> grpc.tradeapi.v1.marketdata.SubscribeBarsRequest
-	4,  // 67: grpc.tradeapi.v1.marketdata.MarketDataService.Bars:output_type -> grpc.tradeapi.v1.marketdata.BarsResponse
-	6,  // 68: grpc.tradeapi.v1.marketdata.MarketDataService.LastQuote:output_type -> grpc.tradeapi.v1.marketdata.QuoteResponse
-	8,  // 69: grpc.tradeapi.v1.marketdata.MarketDataService.OrderBook:output_type -> grpc.tradeapi.v1.marketdata.OrderBookResponse
-	10, // 70: grpc.tradeapi.v1.marketdata.MarketDataService.LatestTrades:output_type -> grpc.tradeapi.v1.marketdata.LatestTradesResponse
-	12, // 71: grpc.tradeapi.v1.marketdata.MarketDataService.SubscribeQuote:output_type -> grpc.tradeapi.v1.marketdata.SubscribeQuoteResponse
-	14, // 72: grpc.tradeapi.v1.marketdata.MarketDataService.SubscribeOrderBook:output_type -> grpc.tradeapi.v1.marketdata.SubscribeOrderBookResponse
-	24, // 73: grpc.tradeapi.v1.marketdata.MarketDataService.SubscribeLatestTrades:output_type -> grpc.tradeapi.v1.marketdata.SubscribeLatestTradesResponse
-	16, // 74: grpc.tradeapi.v1.marketdata.MarketDataService.SubscribeBars:output_type -> grpc.tradeapi.v1.marketdata.SubscribeBarsResponse
-	67, // [67:75] is the sub-list for method output_type
-	59, // [59:67] is the sub-list for method input_type
-	59, // [59:59] is the sub-list for extension type_name
-	59, // [59:59] is the sub-list for extension extendee
-	0,  // [0:59] is the sub-list for field type_name
+	29, // 32: grpc.tradeapi.v1.marketdata.Quote.ask_time:type_name -> google.protobuf.Timestamp
+	29, // 33: grpc.tradeapi.v1.marketdata.Quote.bid_time:type_name -> google.protobuf.Timestamp
+	25, // 34: grpc.tradeapi.v1.marketdata.Quote.option:type_name -> grpc.tradeapi.v1.marketdata.Quote.Option
+	26, // 35: grpc.tradeapi.v1.marketdata.OrderBook.rows:type_name -> grpc.tradeapi.v1.marketdata.OrderBook.Row
+	29, // 36: grpc.tradeapi.v1.marketdata.Trade.timestamp:type_name -> google.protobuf.Timestamp
+	30, // 37: grpc.tradeapi.v1.marketdata.Trade.price:type_name -> google.type.Decimal
+	30, // 38: grpc.tradeapi.v1.marketdata.Trade.size:type_name -> google.type.Decimal
+	31, // 39: grpc.tradeapi.v1.marketdata.Trade.side:type_name -> grpc.tradeapi.v1.Side
+	30, // 40: grpc.tradeapi.v1.marketdata.Trade.open_interest:type_name -> google.type.Decimal
+	27, // 41: grpc.tradeapi.v1.marketdata.StreamOrderBook.rows:type_name -> grpc.tradeapi.v1.marketdata.StreamOrderBook.Row
+	20, // 42: grpc.tradeapi.v1.marketdata.SubscribeLatestTradesResponse.trades:type_name -> grpc.tradeapi.v1.marketdata.Trade
+	30, // 43: grpc.tradeapi.v1.marketdata.Quote.Option.open_interest:type_name -> google.type.Decimal
+	30, // 44: grpc.tradeapi.v1.marketdata.Quote.Option.implied_volatility:type_name -> google.type.Decimal
+	30, // 45: grpc.tradeapi.v1.marketdata.Quote.Option.theoretical_price:type_name -> google.type.Decimal
+	30, // 46: grpc.tradeapi.v1.marketdata.Quote.Option.delta:type_name -> google.type.Decimal
+	30, // 47: grpc.tradeapi.v1.marketdata.Quote.Option.gamma:type_name -> google.type.Decimal
+	30, // 48: grpc.tradeapi.v1.marketdata.Quote.Option.theta:type_name -> google.type.Decimal
+	30, // 49: grpc.tradeapi.v1.marketdata.Quote.Option.vega:type_name -> google.type.Decimal
+	30, // 50: grpc.tradeapi.v1.marketdata.Quote.Option.rho:type_name -> google.type.Decimal
+	30, // 51: grpc.tradeapi.v1.marketdata.OrderBook.Row.price:type_name -> google.type.Decimal
+	30, // 52: grpc.tradeapi.v1.marketdata.OrderBook.Row.sell_size:type_name -> google.type.Decimal
+	30, // 53: grpc.tradeapi.v1.marketdata.OrderBook.Row.buy_size:type_name -> google.type.Decimal
+	1,  // 54: grpc.tradeapi.v1.marketdata.OrderBook.Row.action:type_name -> grpc.tradeapi.v1.marketdata.OrderBook.Row.Action
+	29, // 55: grpc.tradeapi.v1.marketdata.OrderBook.Row.timestamp:type_name -> google.protobuf.Timestamp
+	30, // 56: grpc.tradeapi.v1.marketdata.StreamOrderBook.Row.price:type_name -> google.type.Decimal
+	30, // 57: grpc.tradeapi.v1.marketdata.StreamOrderBook.Row.sell_size:type_name -> google.type.Decimal
+	30, // 58: grpc.tradeapi.v1.marketdata.StreamOrderBook.Row.buy_size:type_name -> google.type.Decimal
+	2,  // 59: grpc.tradeapi.v1.marketdata.StreamOrderBook.Row.action:type_name -> grpc.tradeapi.v1.marketdata.StreamOrderBook.Row.Action
+	29, // 60: grpc.tradeapi.v1.marketdata.StreamOrderBook.Row.timestamp:type_name -> google.protobuf.Timestamp
+	3,  // 61: grpc.tradeapi.v1.marketdata.MarketDataService.Bars:input_type -> grpc.tradeapi.v1.marketdata.BarsRequest
+	5,  // 62: grpc.tradeapi.v1.marketdata.MarketDataService.LastQuote:input_type -> grpc.tradeapi.v1.marketdata.QuoteRequest
+	7,  // 63: grpc.tradeapi.v1.marketdata.MarketDataService.OrderBook:input_type -> grpc.tradeapi.v1.marketdata.OrderBookRequest
+	9,  // 64: grpc.tradeapi.v1.marketdata.MarketDataService.LatestTrades:input_type -> grpc.tradeapi.v1.marketdata.LatestTradesRequest
+	11, // 65: grpc.tradeapi.v1.marketdata.MarketDataService.SubscribeQuote:input_type -> grpc.tradeapi.v1.marketdata.SubscribeQuoteRequest
+	13, // 66: grpc.tradeapi.v1.marketdata.MarketDataService.SubscribeOrderBook:input_type -> grpc.tradeapi.v1.marketdata.SubscribeOrderBookRequest
+	23, // 67: grpc.tradeapi.v1.marketdata.MarketDataService.SubscribeLatestTrades:input_type -> grpc.tradeapi.v1.marketdata.SubscribeLatestTradesRequest
+	15, // 68: grpc.tradeapi.v1.marketdata.MarketDataService.SubscribeBars:input_type -> grpc.tradeapi.v1.marketdata.SubscribeBarsRequest
+	4,  // 69: grpc.tradeapi.v1.marketdata.MarketDataService.Bars:output_type -> grpc.tradeapi.v1.marketdata.BarsResponse
+	6,  // 70: grpc.tradeapi.v1.marketdata.MarketDataService.LastQuote:output_type -> grpc.tradeapi.v1.marketdata.QuoteResponse
+	8,  // 71: grpc.tradeapi.v1.marketdata.MarketDataService.OrderBook:output_type -> grpc.tradeapi.v1.marketdata.OrderBookResponse
+	10, // 72: grpc.tradeapi.v1.marketdata.MarketDataService.LatestTrades:output_type -> grpc.tradeapi.v1.marketdata.LatestTradesResponse
+	12, // 73: grpc.tradeapi.v1.marketdata.MarketDataService.SubscribeQuote:output_type -> grpc.tradeapi.v1.marketdata.SubscribeQuoteResponse
+	14, // 74: grpc.tradeapi.v1.marketdata.MarketDataService.SubscribeOrderBook:output_type -> grpc.tradeapi.v1.marketdata.SubscribeOrderBookResponse
+	24, // 75: grpc.tradeapi.v1.marketdata.MarketDataService.SubscribeLatestTrades:output_type -> grpc.tradeapi.v1.marketdata.SubscribeLatestTradesResponse
+	16, // 76: grpc.tradeapi.v1.marketdata.MarketDataService.SubscribeBars:output_type -> grpc.tradeapi.v1.marketdata.SubscribeBarsResponse
+	69, // [69:77] is the sub-list for method output_type
+	61, // [61:69] is the sub-list for method input_type
+	61, // [61:61] is the sub-list for extension type_name
+	61, // [61:61] is the sub-list for extension extendee
+	0,  // [0:61] is the sub-list for field type_name
 }
 
 func init() { file_grpc_tradeapi_v1_marketdata_marketdata_service_proto_init() }
