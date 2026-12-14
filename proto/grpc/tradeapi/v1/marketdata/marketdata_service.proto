@@ -394,6 +394,10 @@ message Quote {
   google.type.Decimal open_interest = 16;
   // Признак того, что данные являются снэпшотом
   bool is_data_snapshot = 17;
+  // Время последнего обновления лучшей цены аска. Заполняется при наличии активного аска
+  google.protobuf.Timestamp ask_time = 18;
+  // Время последнего обновления лучшей цены бида. Заполняется при наличии активного бида
+  google.protobuf.Timestamp bid_time = 19;
 
   oneof additions {
     // Информация об опционе
