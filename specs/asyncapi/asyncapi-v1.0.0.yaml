@@ -338,6 +338,18 @@ components:
           $ref: "#/components/schemas/Decimal"
         change:
           $ref: "#/components/schemas/Decimal"
+        open_interest:
+          $ref: "#/components/schemas/Decimal"
+          description: "Открытый интерес. Общее количество незакрытых (активных) контрактов по деривативу."
+        is_data_snapshot:
+          type: boolean
+          description: "Признак того, что данные являются снэпшотом"
+        ask_time:
+          $ref: "#/components/schemas/Timestamp"
+          description: "Время последнего обновления лучшей цены аска. Заполняется при наличии активного аска"
+        bid_time:
+          $ref: "#/components/schemas/Timestamp"
+          description: "Время последнего обновления лучшей цены бида. Заполняется при наличии активного бида"
         option:
           type: object
           properties:
@@ -392,6 +404,9 @@ components:
                 type: string
               timestamp:
                 $ref: "#/components/schemas/Timestamp"
+        is_data_snapshot:
+          type: boolean
+          description: "Признак того, что данные являются снэпшотом"
 
     SubscribeLatestTradesResponse:
       type: object
@@ -422,6 +437,12 @@ components:
             - SIDE_UNSPECIFIED
             - SIDE_BUY
             - SIDE_SELL
+        open_interest:
+          $ref: "#/components/schemas/Decimal"
+          description: "Открытый интерес на момент совершения сделки."
+        is_data_snapshot:
+          type: boolean
+          description: "Признак того, что данные являются снэпшотом"
 
     SubscribeBarsResponse:
       type: object
@@ -448,6 +469,9 @@ components:
           $ref: "#/components/schemas/Decimal"
         volume:
           $ref: "#/components/schemas/Decimal"
+        is_data_snapshot:
+          type: boolean
+          description: "Признак того, что данные являются снэпшотом"
 
     SubscribeOrdersResponse:
       type: object
@@ -504,6 +528,23 @@ components:
           $ref: "#/components/schemas/Timestamp"
         withdraw_at:
           $ref: "#/components/schemas/Timestamp"
+        initial_quantity:
+          $ref: "#/components/schemas/Decimal"
+          description: "Начальный объем (заполняется только для биржевой заявки)"
+        executed_quantity:
+          $ref: "#/components/schemas/Decimal"
+          description: "Исполненный объем (заполняется только для биржевой заявки)"
+        remaining_quantity:
+          $ref: "#/components/schemas/Decimal"
+          description: "Оставшийся объем (заполняется только для биржевой заявки)"
+        sltp_order:
+          $ref: "#/components/schemas/SLTPOrder"
+        triggered_order_id:
+          type: string
+          description: "Идентификатор биржевой заявки, порожденной в результате срабатывания условия или достижения стоп-цены"
+        status_description:
+          type: string
+          description: "Описание статуса заявки"
 
     Order:
       type: object
@@ -581,6 +622,72 @@ components:
             - SIDE_BUY
             - SIDE_SELL
 
+    SLTPOrder:
+      type: object
+      description: "Информация о SL/TP заявке; заполняется в OrderState, если заявка является SL/TP заявкой"
+      properties:
+        account_id:
+          type: string
+        symbol:
+          type: string
+        side:
+          type: string
+          enum:
+            - SIDE_UNSPECIFIED
+            - SIDE_BUY
+            - SIDE_SELL
+        quantity_sl:
+          $ref: "#/components/schemas/Decimal"
+        sl_price:
+          $ref: "#/components/schemas/Decimal"
+        limit_price:
+          $ref: "#/components/schemas/Decimal"
+        quantity_tp:
+          $ref: "#/components/schemas/Decimal"
+        tp_price:
+          $ref: "#/components/schemas/Decimal"
+        tp_guard_spread:
+          $ref: "#/components/schemas/Decimal"
+        tp_spread_measure:
+          type: string
+          enum:
+            - TP_SPREAD_MEASURE_UNDEFINED
+            - TP_SPREAD_MEASURE_VALUE
+            - TP_SPREAD_MEASURE_PERCENT
+        client_order_id:
+          type: string
+        valid_before:
+          type: string
+          enum:
+            - VALID_BEFORE_UNSPECIFIED
+            - VALID_BEFORE_END_OF_DAY
+            - VALID_BEFORE_GOOD_TILL_CANCEL
+            - VALID_BEFORE_GOOD_TILL_DATE
+        valid_expiry_time:
+          $ref: "#/components/schemas/Timestamp"
+        comment:
+          type: string
+        sl_qty_measure:
+          type: string
+          description: "Если SLTP_QTY_MEASURE_PERCENT — quantity_sl трактуется как процент (0–100) от позиции на момент исполнения."
+          enum:
+            - SLTP_QTY_MEASURE_UNDEFINED
+            - SLTP_QTY_MEASURE_VALUE
+            - SLTP_QTY_MEASURE_PERCENT
+        tp_qty_measure:
+          type: string
+          description: "Если SLTP_QTY_MEASURE_PERCENT — quantity_tp трактуется как процент (0–100) от позиции на момент исполнения."
+          enum:
+            - SLTP_QTY_MEASURE_UNDEFINED
+            - SLTP_QTY_MEASURE_VALUE
+            - SLTP_QTY_MEASURE_PERCENT
+        sl_guard_time:
+          type: integer
+          description: "Защитное время StopLoss, в секундах."
+        tp_guard_time:
+          type: integer
+          description: "Защитное время TakeProfit, в секундах."
+
     SubscribeTradesResponse:
       type: object
       properties:
@@ -614,6 +721,23 @@ components:
           type: string
         comment:
           type: string
+        accrued_interest:
+          $ref: "#/components/schemas/Decimal"
+          description: "НКД (заполняется на следующий день после даты совершения сделки)"
+        currency:
+          type: string
+          description: "Валюта цены (например, RUB, USD, EUR). Для подписки на сделки может быть пустой"
+        commission:
+          $ref: "#/components/schemas/Commission"
+          description: "Комиссия. Заполняется для исторических сделок"
+
+    Commission:
+      type: object
+      properties:
+        value:
+          $ref: "#/components/schemas/Decimal"
+        currency:
+          type: string
 
     SubscribeAccountResponse:
       type: object
@@ -637,11 +761,15 @@ components:
           items:
             $ref: "#/components/schemas/Money"
 
-        portfolio:
-          oneOf:
-            - $ref: "#/components/schemas/MC"
-            - $ref: "#/components/schemas/MCT"
-            - $ref: "#/components/schemas/FORTS"
+        portfolio_mc:
+          description: "Общий тип для счетов Московской Биржи. Включает в себя как единые, так и моно счета."
+          $ref: "#/components/schemas/MC"
+        portfolio_mct:
+          description: "Тип портфеля для счетов на американских рынках."
+          $ref: "#/components/schemas/MCT"
+        portfolio_forts:
+          description: "Тип портфеля для торговли на срочном рынке Московской Биржи."
+          $ref: "#/components/schemas/FORTS"
 
         open_account_date:
           $ref: "#/components/schemas/Timestamp"
@@ -689,6 +817,12 @@ components:
           $ref: "#/components/schemas/Decimal"
         unrealized_pnl:
           $ref: "#/components/schemas/Decimal"
+        current_price_currency:
+          type: string
+          description: "Код валюты текущей цены. Только для общего типа счетов Московской Биржи"
+        average_price_currency:
+          type: string
+          description: "Код валюты средней цены. Только для общего типа счетов Московской Биржи"
 
     Money:
       type: object
