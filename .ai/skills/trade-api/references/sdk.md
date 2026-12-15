@@ -44,35 +44,89 @@ with FinamClient(secret=os.environ["TRADE_API_SECRET"]) as client:
     print(account)
 ```
 
-### Place a limit order and cancel it
+### Age of the best bid and ask
 
-**This example places a real DAY buy order. It may fill before cancellation.** Confirm the account, symbol, quantity (in units, respecting the lot size), limit price, and intended cancellation with the user. Run the read-only account example first. The script requires a token for exactly one account, explicit `TRADE_API_SYMBOL`, `TRADE_API_QUANTITY` and `TRADE_API_LIMIT_PRICE`, and `TRADE_API_EXECUTE=1`.
+In SDK 2.26.0, `LastQuote` returns the last update time for each side of the quote. This example prints the age of each side in seconds, or `unavailable` if its timestamp is missing. The calculation relies on an accurate client clock.
 
 ```python
 import os
+from datetime import datetime, timezone
+
+from finam_trade_api import FinamClient
+from finam_trade_api.market_data import QuoteRequest
+
+with FinamClient(secret=os.environ["TRADE_API_SECRET"]) as client:
+    quote = client.market_data.LastQuote(QuoteRequest(symbol="SBER@MISX"), timeout=15).quote
+    now = datetime.now(timezone.utc)
+    for field in ("bid_time", "ask_time"):
+        if quote.HasField(field):
+            updated = getattr(quote, field).ToDatetime(tzinfo=timezone.utc)
+            print(field, (now - updated).total_seconds(), "s")
+        else:
+            print(field, "unavailable")
+```
+
+### Monetary value of a price tick
+
+Use the `resolve_account_id` helper above. The tick value is expressed in the settlement currency per unit of the instrument or per contract. For instruments with a variable tick size, set `price` to the order price you want to evaluate.
+
+```python
+import os
+from decimal import Decimal
+
+from finam_trade_api import FinamClient
+from finam_trade_api.assets import GetAssetRequest
+
+with FinamClient(secret=os.environ["TRADE_API_SECRET"]) as client:
+    asset = client.assets.GetAsset(
+        GetAssetRequest(symbol="SBER@MISX", account_id=resolve_account_id(client)), timeout=15
+    )
+    if asset.min_step:
+        step = Decimal(asset.min_step).scaleb(-asset.decimals)
+    elif asset.HasField("price_step"):
+        price = Decimal("300.00")
+        rule = asset.price_step
+        tick = rule.step if price < Decimal(rule.threshold_price.value) else rule.step_from_threshold
+        step = Decimal(tick.value)
+    else:
+        raise ValueError("Price step unavailable")
+    print("Tick value:", Decimal(str(asset.price_cost)) * step)
+```
+
+### Place a limit order and cancel it
+
+**This example places a real DAY buy order. It may fill before cancellation.** Confirm the account, symbol, quantity (in units, respecting the lot size), limit price, and intended cancellation with the user. Run the read-only account example first. The script requires a token for exactly one account, a confirmed `ACCOUNT_ID`, explicit `TRADE_API_SYMBOL`, `TRADE_API_QUANTITY` and `TRADE_API_LIMIT_PRICE`, and `TRADE_API_EXECUTE=1`.
+
+The example accepts positive quantities and prices. Verify the lot size and price increment for the instrument before submitting. If placement times out or returns `UNAVAILABLE`, it looks for the printed client order ID in active orders and continues with cancellation when exactly one match is found. A missing or ambiguous match leaves the outcome unknown. After a cancellation error or an intermediate response, it reads the latest order state. A partially filled order can still have executions after its remainder is canceled. The SDK applies its default retry policy to that lookup. Check orders and fills before rerunning the script: each run creates a fresh `client_order_id`.
+
+```python
+import os
+from decimal import Decimal as Number, InvalidOperation
 from uuid import uuid4
 
+import grpc
 from finam_trade_api import FinamClient
 from finam_trade_api.auth_messages import TokenDetailsRequest
 from finam_trade_api.orders import (
     CancelOrderRequest,
+    GetOrderRequest,
     Order,
+    OrdersRequest,
+    OrderStatus,
     OrderType,
     Side,
     TimeInForce,
 )
-from finam_trade_api.retry import RetryPolicy
 from google.type.decimal_pb2 import Decimal
 
 
 def main() -> None:
-    secret = os.environ["TRADE_API_SECRET"]
     if os.environ.get("TRADE_API_EXECUTE") != "1":
         raise RuntimeError(
             "set TRADE_API_EXECUTE=1 to acknowledge that this example places a real order"
         )
     params = {}
-    for name in ("TRADE_API_SYMBOL", "TRADE_API_QUANTITY", "TRADE_API_LIMIT_PRICE"):
+    for name in ("ACCOUNT_ID", "TRADE_API_SYMBOL", "TRADE_API_QUANTITY", "TRADE_API_LIMIT_PRICE"):
         value = os.environ.get(name, "").strip()
         if not value:
             raise RuntimeError(f"set {name} to the confirmed value")
@@ -81,8 +135,15 @@ def main() -> None:
     quantity = params["TRADE_API_QUANTITY"]
     limit_price = params["TRADE_API_LIMIT_PRICE"]
 
-    # The SDK retries PlaceOrder/CancelOrder on UNAVAILABLE; a retry can duplicate the order.
-    with FinamClient(secret=secret, retry_policy=RetryPolicy(max_attempts=1)) as client:
+    for value in (quantity, limit_price):
+        try:
+            number = Number(value)
+        except InvalidOperation:
+            raise ValueError("Quantity and limit price must be decimal numbers") from None
+        if not number.is_finite() or number <= 0:
+            raise ValueError("Quantity and limit price must be finite and positive")
+
+    with FinamClient(secret=os.environ["TRADE_API_SECRET"]) as client:
         token = client.get_token()
         if token is None:
             raise RuntimeError("authentication did not return a token")
@@ -92,7 +153,9 @@ def main() -> None:
             raise RuntimeError(
                 f"expected exactly one available account; received {len(details.account_ids)}"
             )
-        account_id = details.account_ids[0]
+        account_id = params["ACCOUNT_ID"]
+        if account_id != details.account_ids[0]:
+            raise RuntimeError("The token account differs from the confirmed ACCOUNT_ID")
         order = Order(
             account_id=account_id,
             symbol=symbol,
@@ -104,13 +167,53 @@ def main() -> None:
             client_order_id=uuid4().hex[:20],
         )
         print(f"Submitting client_order_id={order.client_order_id}", flush=True)
-        state = client.orders.PlaceOrder(order)
-        print(f"Placed: {state.order_id} status={state.status}")
+        try:
+            state = client.orders.PlaceOrder(order, timeout=15)
+            print(f"Placement response: {state.order_id} status={state.status}", flush=True)
+        except grpc.RpcError as error:
+            if error.code() not in (
+                grpc.StatusCode.UNAVAILABLE,
+                grpc.StatusCode.DEADLINE_EXCEEDED,
+            ):
+                raise
+            orders = client.orders.GetOrders(OrdersRequest(account_id=account_id), timeout=15)
+            matches = [
+                candidate
+                for candidate in orders.orders
+                if candidate.order.client_order_id == order.client_order_id
+            ]
+            if len(matches) != 1:
+                raise SystemExit(
+                    f"Placement outcome unknown after {error.code().name}. "
+                    "Check orders and fills before taking action."
+                )
+            state = matches[0]
+            print(
+                f"Found order after lost response: {state.order_id} status={state.status}",
+                flush=True,
+            )
+        if not state.order_id:
+            raise SystemExit("Missing order ID. Check orders and fills using the printed client ID.")
+        lookup = GetOrderRequest(account_id=account_id, order_id=state.order_id)
+        active = (OrderStatus.ORDER_STATUS_NEW, OrderStatus.ORDER_STATUS_PARTIALLY_FILLED)
+        if state.status not in active:
+            state = client.orders.GetOrder(lookup, timeout=15)
+            if state.status not in active:
+                raise SystemExit(f"Cancel not sent. Latest status={state.status}. Check orders and fills.")
 
-        cancelled = client.orders.CancelOrder(
-            CancelOrderRequest(account_id=account_id, order_id=state.order_id)
-        )
-        print(f"Cancel response: {cancelled.order_id} status={cancelled.status}")
+        try:
+            cancelled = client.orders.CancelOrder(
+                CancelOrderRequest(account_id=account_id, order_id=lookup.order_id), timeout=15
+            )
+        except grpc.RpcError as error:
+            print(f"Cancel RPC returned {error.code().name}. Checking order {lookup.order_id}.", flush=True)
+            cancelled = client.orders.GetOrder(lookup, timeout=15)
+        else:
+            if cancelled.status != OrderStatus.ORDER_STATUS_CANCELED:
+                cancelled = client.orders.GetOrder(lookup, timeout=15)
+        if cancelled.status != OrderStatus.ORDER_STATUS_CANCELED:
+            raise SystemExit(f"Cancellation unconfirmed. Latest status={cancelled.status}. Check orders and fills.")
+        print(f"Canceled: {lookup.order_id}. Check fills for any executed quantity.")
 
 
 if __name__ == "__main__":
@@ -187,4 +290,4 @@ async def stream_with_reconnect(symbols: list[str]) -> None:
 
 ## Node.js SDK
 
-Use `@finam/trade-api` for the TypeScript client. `@finam/grpc-tradeapi` contains raw bindings. Use `withTradeApi` for bounded work or `createTradeApi` and `await api.close()` for an explicitly managed client. Streams accept an `AbortSignal`; the application handles resubscription. Unary calls retry `UNAVAILABLE` by default, including order placement, SL/TP placement, and cancellation in both SDKs: for order placement, pass `retry: false` (Python: `retry_policy=RetryPolicy(max_attempts=1)`). If the response is lost, reconcile account orders and fills before acting. [Node.js SDK](https://github.com/FinamWeb/finam-trade-api/tree/main/sdk/node)
+Use `@finam/trade-api` for the TypeScript client. `@finam/grpc-tradeapi` contains raw bindings. Use `withTradeApi` for bounded work or `createTradeApi` and `await api.close()` for an explicitly managed client. Streams accept an `AbortSignal`; the application handles resubscription. Both SDKs exclude `PlaceOrder`, `PlaceSLTPOrder`, and `CancelOrder` from automatic retries. If the response is lost, reconcile account orders and fills before acting. [Node.js SDK](https://github.com/FinamWeb/finam-trade-api/tree/main/sdk/node)

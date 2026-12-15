@@ -9,7 +9,40 @@
 | `GetNews` — latest state of one item by `id` + `source` | `GET /v1/news/{news_id}?source=...` | `NewsService/GetNews` |
 | `SubscribeNews` — live stream with optional backfill | — | `NewsService/SubscribeNews` (server stream) |
 
-Use REST for history, items and sources; `SubscribeNews` is gRPC-only.
+### Subscribe to live news with the Python SDK
+
+Run this from the directory containing your `.env` file with `TRADE_API_SECRET` set. You need `uv` and Python 3.10 or later. Each connection listens for live events across all sources. Press Ctrl-C to stop.
+
+```sh
+uv run --no-project --env-file .env --with finam-sdk==2.26.0 python - <<'PY'
+import os
+import time
+
+import grpc
+from finam_trade_api import FinamClient
+from finam_trade_api.news import SubscribeNewsRequest
+
+try:
+    with FinamClient(secret=os.environ["TRADE_API_SECRET"]) as client:
+        delay = 1
+        while True:
+            try:
+                for batch in client.news.SubscribeNews(SubscribeNewsRequest()):
+                    delay = 1
+                    for item in batch.items:
+                        title = "[withdrawn]" if item.deleted else item.title
+                        print(item.source, item.id, item.version, title, flush=True)
+            except grpc.RpcError as error:
+                if error.code() != grpc.StatusCode.UNAVAILABLE:
+                    raise
+            time.sleep(delay)
+            delay = min(delay * 2, 60)
+except KeyboardInterrupt:
+    pass
+PY
+```
+
+The first headline appears when a publication or update arrives. Empty batches are heartbeats. After a clean close or a temporary outage, the example reconnects to the live feed. To replay publications missed during an outage, set the subscription’s `from` field as described below.
 
 ### REST
 
@@ -61,4 +94,4 @@ History goes back to mid-2015, with different sources over time: until 2024 most
 - **Subscription** — the filter is fixed for the life of the RPC. `from` replays news published since then (max 24h back) and then continues live — on reconnect, pass the time of the last received item to catch up on what was missed. Errors end the stream with a gRPC status; streams also close daily (see [Reconnection loop](sdk.md#reconnection-loop-for-long-running-bots)).
 - **Text** — the docs promise plain UTF-8, but `finam` items currently come with HTML tags (`<p>…`): strip tags before showing or feeding text to analysis. `language` is often empty; `url` links to the original publication.
 - `symbols` lists every related instrument, so news about the market index may also tag SBER, GAZP, etc. — the symbol filter matches on any of them.
-- Quota: 200 requests/min per method, like the rest of the API.
+- For the current limits and remaining allowance for each news method, see [Check current quotas](../SKILL.md#check-current-quotas).
