@@ -168,7 +168,7 @@
       },
       "post": {
         "summary": "Выставление биржевой заявки\nПример HTTP запроса:\nPOST /v1/accounts/A12345/orders\nContent-Type: application/json\nAuthorization: \u003ctoken\u003e",
-        "description": "{\n  \"symbol\": \"SBER@MISX\",\n  \"quantity\": {\n\t\t \"value\": \"10\"\n\t },\n  \"side\": \"SIDE_BUY\",\n  \"type\": \"ORDER_TYPE_LIMIT\",\n  \"time_in_force\": \"TIME_IN_FORCE_DAY\",\n  \"limit_price\": {\n\t\t \"value\": \"150.50\"\n\t }\n}\n\nПоле account_id берется из URL-пути, остальные поля передаются в теле запроса",
+        "description": "{\n  \"symbol\": \"SBER@MISX\",\n  \"quantity\": {\n\t\t \"value\": \"10\"\n\t },\n  \"side\": \"SIDE_BUY\",\n  \"type\": \"ORDER_TYPE_LIMIT\",\n  \"time_in_force\": \"TIME_IN_FORCE_DAY\",\n  \"limit_price\": {\n\t\t \"value\": \"150.50\"\n\t }\n}\n\nПоле account_id берется из URL-пути, остальные поля передаются в теле запроса\n\nПример мультилег-заявки: один комплект состоит из ног в пропорции 1:2. В заявке указано 2 комплекта, поэтому суммарное количество контрактов по ногам составляет 2 и 4 соответственно; symbol — базовый актив стратегии, ноги перечислены в legs; limit_price — цена одного комплекта. Расчёт количества — в описании поля legs:\n{\n  \"symbol\": \"SPX@_SP\",\n  \"type\": \"ORDER_TYPE_MULTI_LEG\",\n  \"side\": \"SIDE_BUY\",\n  \"quantity\": { \"value\": \"2\" },\n  \"time_in_force\": \"TIME_IN_FORCE_DAY\",\n  \"limit_price\": { \"value\": \"1.25\" },\n  \"legs\": [\n    { \"symbol\": \"SPXW  270930C07800000\", \"side\": \"SIDE_BUY\", \"quantity\": { \"value\": \"1\" } },\n    { \"symbol\": \"SPXW  270930C07900000\", \"side\": \"SIDE_SELL\", \"quantity\": { \"value\": \"2\" } }\n  ]\n}",
         "operationId": "OrdersService_PlaceOrder",
         "responses": {
           "200": {
@@ -2932,7 +2932,7 @@
         },
         "quantity": {
           "$ref": "#/definitions/typeDecimal",
-          "description": "Количество в шт."
+          "title": "Количество в шт.\nДля ORDER_TYPE_MULTI_LEG — количество комплектов (спредов). В ответах GetOrder, GetOrders, CancelOrder и подписок — количество комплектов после сокращения пропорций ног; объёмы по ногам и подробности — в описании поля legs"
         },
         "side": {
           "$ref": "#/definitions/v1Side",
@@ -2948,7 +2948,7 @@
         },
         "limit_price": {
           "$ref": "#/definitions/typeDecimal",
-          "title": "Необходимо для лимитной и стоп лимитной заявки"
+          "title": "Необходимо для лимитной и стоп лимитной заявки. Для ORDER_TYPE_MULTI_LEG — цена одного комплекта (спреда)"
         },
         "stop_price": {
           "$ref": "#/definitions/typeDecimal",
@@ -2964,7 +2964,7 @@
             "type": "object",
             "$ref": "#/definitions/ordersLeg"
           },
-          "title": "Необходимо для мульти лег заявки"
+          "description": "Необходимо для заявки ORDER_TYPE_MULTI_LEG — покупка или продажа стратегии из 2–4 ног на одном базовом активе. Для такой заявки также обязательна limit_price.\n\nПоля:\n- symbol — базовый актив стратегии, а не одна из ног;\n- quantity — количество комплектов (спредов), которое выставляется;\n- quantity в legs — пропорция ноги внутри одного комплекта, целое число больше 0;\n- side в legs — направление ноги, ноги могут быть разнонаправленными;\n- limit_price — цена одного комплекта, передаётся без изменений.\n\nОбъём по каждой ноге = quantity заявки × quantity ноги. Если у quantity ног есть общий делитель, сервис сократит пропорции и во столько же раз увеличит количество комплектов: «1 комплект с ногами 2 и 4» уйдёт как «2 комплекта с ногами 1 и 2», объёмы по ногам (2 и 4) не изменятся. limit_price при этом не пересчитывается и применяется к сокращённому комплекту, поэтому указывайте уже сокращённые пропорции — например 1 и 2, а не 2 и 4. Тогда и числа в ответах совпадут с отправленными.\n\nВ ответах: PlaceOrder возвращает order так, как вы его отправили, а initial_quantity, executed_quantity и remaining_quantity — после сокращения пропорций (для «1 комплект, ноги 2 и 4» вернётся 2). GetOrder, GetOrders, CancelOrder и подписки возвращают заявку после сокращения: quantity ног — сокращённые пропорции, quantity — увеличенное во столько же раз количество комплектов. Фактический объём по ноге в любом ответе = quantity × quantity ноги.\n\nПример тела запроса — в описании метода PlaceOrder."
         },
         "client_order_id": {
           "type": "string",
@@ -4850,7 +4850,7 @@
         },
         "quantity": {
           "$ref": "#/definitions/typeDecimal",
-          "title": "Количество"
+          "title": "Пропорция ноги внутри одного комплекта мульти лег заявки — целое число больше 0. Объём по ноге = quantity заявки × quantity ноги. Подробнее — в описании поля Order.legs"
         },
         "side": {
           "$ref": "#/definitions/v1Side",
@@ -4872,7 +4872,7 @@
         },
         "quantity": {
           "$ref": "#/definitions/typeDecimal",
-          "description": "Количество в шт."
+          "title": "Количество в шт.\nДля ORDER_TYPE_MULTI_LEG — количество комплектов (спредов). В ответах GetOrder, GetOrders, CancelOrder и подписок — количество комплектов после сокращения пропорций ног; объёмы по ногам и подробности — в описании поля legs"
         },
         "side": {
           "$ref": "#/definitions/v1Side",
@@ -4888,7 +4888,7 @@
         },
         "limit_price": {
           "$ref": "#/definitions/typeDecimal",
-          "title": "Необходимо для лимитной и стоп лимитной заявки"
+          "title": "Необходимо для лимитной и стоп лимитной заявки. Для ORDER_TYPE_MULTI_LEG — цена одного комплекта (спреда)"
         },
         "stop_price": {
           "$ref": "#/definitions/typeDecimal",
@@ -4904,7 +4904,7 @@
             "type": "object",
             "$ref": "#/definitions/ordersLeg"
           },
-          "title": "Необходимо для мульти лег заявки"
+          "description": "Необходимо для заявки ORDER_TYPE_MULTI_LEG — покупка или продажа стратегии из 2–4 ног на одном базовом активе. Для такой заявки также обязательна limit_price.\n\nПоля:\n- symbol — базовый актив стратегии, а не одна из ног;\n- quantity — количество комплектов (спредов), которое выставляется;\n- quantity в legs — пропорция ноги внутри одного комплекта, целое число больше 0;\n- side в legs — направление ноги, ноги могут быть разнонаправленными;\n- limit_price — цена одного комплекта, передаётся без изменений.\n\nОбъём по каждой ноге = quantity заявки × quantity ноги. Если у quantity ног есть общий делитель, сервис сократит пропорции и во столько же раз увеличит количество комплектов: «1 комплект с ногами 2 и 4» уйдёт как «2 комплекта с ногами 1 и 2», объёмы по ногам (2 и 4) не изменятся. limit_price при этом не пересчитывается и применяется к сокращённому комплекту, поэтому указывайте уже сокращённые пропорции — например 1 и 2, а не 2 и 4. Тогда и числа в ответах совпадут с отправленными.\n\nВ ответах: PlaceOrder возвращает order так, как вы его отправили, а initial_quantity, executed_quantity и remaining_quantity — после сокращения пропорций (для «1 комплект, ноги 2 и 4» вернётся 2). GetOrder, GetOrders, CancelOrder и подписки возвращают заявку после сокращения: quantity ног — сокращённые пропорции, quantity — увеличенное во столько же раз количество комплектов. Фактический объём по ноге в любом ответе = quantity × quantity ноги.\n\nПример тела запроса — в описании метода PlaceOrder."
         },
         "client_order_id": {
           "type": "string",
@@ -5062,7 +5062,7 @@
         "ORDER_TYPE_MULTI_LEG"
       ],
       "default": "ORDER_TYPE_UNSPECIFIED",
-      "description": "- ORDER_TYPE_UNSPECIFIED: Значение не указано\n - ORDER_TYPE_MARKET: Рыночная\n - ORDER_TYPE_LIMIT: Лимитная\n - ORDER_TYPE_STOP: Стоп заявка рыночная\n - ORDER_TYPE_STOP_LIMIT: Стоп заявка лимитная\n - ORDER_TYPE_MULTI_LEG: Мульти лег заявка",
+      "description": "- ORDER_TYPE_UNSPECIFIED: Значение не указано\n - ORDER_TYPE_MARKET: Рыночная\n - ORDER_TYPE_LIMIT: Лимитная\n - ORDER_TYPE_STOP: Стоп заявка рыночная\n - ORDER_TYPE_STOP_LIMIT: Стоп заявка лимитная\n - ORDER_TYPE_MULTI_LEG: Мульти лег заявка — стратегия из 2–4 ног (спред) на одном базовом активе. Требует заполнения legs и limit_price",
       "title": "Тип заявки"
     },
     "ordersOrdersResponse": {

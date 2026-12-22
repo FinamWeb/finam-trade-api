@@ -55,6 +55,21 @@ type OrdersServiceClient interface {
 	//	}
 	//
 	// Поле account_id берется из URL-пути, остальные поля передаются в теле запроса
+	//
+	// Пример мультилег-заявки: один комплект состоит из ног в пропорции 1:2. В заявке указано 2 комплекта, поэтому суммарное количество контрактов по ногам составляет 2 и 4 соответственно; symbol — базовый актив стратегии, ноги перечислены в legs; limit_price — цена одного комплекта. Расчёт количества — в описании поля legs:
+	//
+	//	{
+	//	  "symbol": "SPX@_SP",
+	//	  "type": "ORDER_TYPE_MULTI_LEG",
+	//	  "side": "SIDE_BUY",
+	//	  "quantity": { "value": "2" },
+	//	  "time_in_force": "TIME_IN_FORCE_DAY",
+	//	  "limit_price": { "value": "1.25" },
+	//	  "legs": [
+	//	    { "symbol": "SPXW  270930C07800000", "side": "SIDE_BUY", "quantity": { "value": "1" } },
+	//	    { "symbol": "SPXW  270930C07900000", "side": "SIDE_SELL", "quantity": { "value": "2" } }
+	//	  ]
+	//	}
 	PlaceOrder(ctx context.Context, in *Order, opts ...grpc.CallOption) (*OrderState, error)
 	// Отмена биржевой заявки
 	// Пример HTTP запроса:
@@ -250,6 +265,21 @@ type OrdersServiceServer interface {
 	//	}
 	//
 	// Поле account_id берется из URL-пути, остальные поля передаются в теле запроса
+	//
+	// Пример мультилег-заявки: один комплект состоит из ног в пропорции 1:2. В заявке указано 2 комплекта, поэтому суммарное количество контрактов по ногам составляет 2 и 4 соответственно; symbol — базовый актив стратегии, ноги перечислены в legs; limit_price — цена одного комплекта. Расчёт количества — в описании поля legs:
+	//
+	//	{
+	//	  "symbol": "SPX@_SP",
+	//	  "type": "ORDER_TYPE_MULTI_LEG",
+	//	  "side": "SIDE_BUY",
+	//	  "quantity": { "value": "2" },
+	//	  "time_in_force": "TIME_IN_FORCE_DAY",
+	//	  "limit_price": { "value": "1.25" },
+	//	  "legs": [
+	//	    { "symbol": "SPXW  270930C07800000", "side": "SIDE_BUY", "quantity": { "value": "1" } },
+	//	    { "symbol": "SPXW  270930C07900000", "side": "SIDE_SELL", "quantity": { "value": "2" } }
+	//	  ]
+	//	}
 	PlaceOrder(context.Context, *Order) (*OrderState, error)
 	// Отмена биржевой заявки
 	// Пример HTTP запроса:

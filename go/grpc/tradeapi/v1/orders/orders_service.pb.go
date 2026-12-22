@@ -41,7 +41,7 @@ const (
 	OrderType_ORDER_TYPE_STOP OrderType = 3
 	// Стоп заявка лимитная
 	OrderType_ORDER_TYPE_STOP_LIMIT OrderType = 4
-	// Мульти лег заявка
+	// Мульти лег заявка — стратегия из 2–4 ног (спред) на одном базовом активе. Требует заполнения legs и limit_price
 	OrderType_ORDER_TYPE_MULTI_LEG OrderType = 5
 )
 
@@ -1014,6 +1014,7 @@ type Order struct {
 	// Символ инструмента
 	Symbol string `protobuf:"bytes,2,opt,name=symbol,proto3" json:"symbol,omitempty"`
 	// Количество в шт.
+	// Для ORDER_TYPE_MULTI_LEG — количество комплектов (спредов). В ответах GetOrder, GetOrders, CancelOrder и подписок — количество комплектов после сокращения пропорций ног; объёмы по ногам и подробности — в описании поля legs
 	Quantity *decimal.Decimal `protobuf:"bytes,3,opt,name=quantity,proto3" json:"quantity,omitempty"`
 	// Сторона (long или short)
 	Side v1.Side `protobuf:"varint,4,opt,name=side,proto3,enum=grpc.tradeapi.v1.Side" json:"side,omitempty"`
@@ -1021,13 +1022,26 @@ type Order struct {
 	Type OrderType `protobuf:"varint,5,opt,name=type,proto3,enum=grpc.tradeapi.v1.orders.OrderType" json:"type,omitempty"`
 	// Срок действия заявки
 	TimeInForce TimeInForce `protobuf:"varint,6,opt,name=time_in_force,json=timeInForce,proto3,enum=grpc.tradeapi.v1.orders.TimeInForce" json:"time_in_force,omitempty"`
-	// Необходимо для лимитной и стоп лимитной заявки
+	// Необходимо для лимитной и стоп лимитной заявки. Для ORDER_TYPE_MULTI_LEG — цена одного комплекта (спреда)
 	LimitPrice *decimal.Decimal `protobuf:"bytes,7,opt,name=limit_price,json=limitPrice,proto3" json:"limit_price,omitempty"`
 	// Необходимо для стоп рыночной и стоп лимитной заявки
 	StopPrice *decimal.Decimal `protobuf:"bytes,8,opt,name=stop_price,json=stopPrice,proto3" json:"stop_price,omitempty"`
 	// Необходимо для стоп рыночной и стоп лимитной заявки
 	StopCondition StopCondition `protobuf:"varint,9,opt,name=stop_condition,json=stopCondition,proto3,enum=grpc.tradeapi.v1.orders.StopCondition" json:"stop_condition,omitempty"`
-	// Необходимо для мульти лег заявки
+	// Необходимо для заявки ORDER_TYPE_MULTI_LEG — покупка или продажа стратегии из 2–4 ног на одном базовом активе. Для такой заявки также обязательна limit_price.
+	//
+	// Поля:
+	// - symbol — базовый актив стратегии, а не одна из ног;
+	// - quantity — количество комплектов (спредов), которое выставляется;
+	// - quantity в legs — пропорция ноги внутри одного комплекта, целое число больше 0;
+	// - side в legs — направление ноги, ноги могут быть разнонаправленными;
+	// - limit_price — цена одного комплекта, передаётся без изменений.
+	//
+	// Объём по каждой ноге = quantity заявки × quantity ноги. Если у quantity ног есть общий делитель, сервис сократит пропорции и во столько же раз увеличит количество комплектов: «1 комплект с ногами 2 и 4» уйдёт как «2 комплекта с ногами 1 и 2», объёмы по ногам (2 и 4) не изменятся. limit_price при этом не пересчитывается и применяется к сокращённому комплекту, поэтому указывайте уже сокращённые пропорции — например 1 и 2, а не 2 и 4. Тогда и числа в ответах совпадут с отправленными.
+	//
+	// В ответах: PlaceOrder возвращает order так, как вы его отправили, а initial_quantity, executed_quantity и remaining_quantity — после сокращения пропорций (для «1 комплект, ноги 2 и 4» вернётся 2). GetOrder, GetOrders, CancelOrder и подписки возвращают заявку после сокращения: quantity ног — сокращённые пропорции, quantity — увеличенное во столько же раз количество комплектов. Фактический объём по ноге в любом ответе = quantity × quantity ноги.
+	//
+	// Пример тела запроса — в описании метода PlaceOrder.
 	Legs []*Leg `protobuf:"bytes,10,rep,name=legs,proto3" json:"legs,omitempty"`
 	// Уникальный идентификатор заявки. Автоматически генерируется, если не отправлен. (максимум 20 символов)
 	ClientOrderId string `protobuf:"bytes,11,opt,name=client_order_id,json=clientOrderId,proto3" json:"client_order_id,omitempty"`
@@ -1165,7 +1179,7 @@ type Leg struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Символ инструмента
 	Symbol string `protobuf:"bytes,1,opt,name=symbol,proto3" json:"symbol,omitempty"`
-	// Количество
+	// Пропорция ноги внутри одного комплекта мульти лег заявки — целое число больше 0. Объём по ноге = quantity заявки × quantity ноги. Подробнее — в описании поля Order.legs
 	Quantity *decimal.Decimal `protobuf:"bytes,2,opt,name=quantity,proto3" json:"quantity,omitempty"`
 	// Сторона
 	Side          v1.Side `protobuf:"varint,3,opt,name=side,proto3,enum=grpc.tradeapi.v1.Side" json:"side,omitempty"`
