@@ -1,6 +1,6 @@
 {
   "name": "@finam/trade-api",
-  "version": "2.26.0",
+  "version": "2.26.1",
   "description": "Official TypeScript SDK for the Finam Trade API (gRPC)",
   "type": "module",
   "main": "./dist/index.js",
